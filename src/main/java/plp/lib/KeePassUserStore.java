@@ -9,6 +9,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 
+/** user_id: person this entry belongs to (UserStore), NULL if it is not assigned. */
 public class KeePassUserStore
 {
   private static final String DB_FILE = "keepass-users.db";
@@ -24,7 +25,7 @@ public class KeePassUserStore
     return instance;
   }
 
-  public record User(int id, String name, String email, String qrLabel, String tags, String updatedAt) {}
+  public record User(int id, String name, String email, String qrLabel, String tags, String updatedAt, Integer userId) {}
 
   private KeePassUserStore()
   {
@@ -50,42 +51,33 @@ public class KeePassUserStore
           updated_at TEXT NOT NULL
         )
       """);
+      // migrate: person this entry belongs to (NULL: not assigned yet)
+      try { stmt.execute("ALTER TABLE keepass_users ADD COLUMN user_id INTEGER"); }
+      catch (SQLException ignored) {}
     }
     catch (Exception e) { Log.e("[KeePassUserStore] initTable: " + e.getMessage()); }
   }
 
-  /** Inserts or updates a user by email. Returns the row id, or -1 on error. */
-  public int upsert(String name, String email, String qrLabel, String tags)
+  /** Inserts (id 0) or updates an entry. Returns the row id, or -1 on error (e.g. email already used). */
+  public int upsert(int id, String name, String email, String qrLabel, String tags)
   {
     String now = LocalDateTime.now().format(FMT);
-    try (Connection conn = DriverManager.getConnection(dbUrl))
+    String sql = id > 0
+      ? "UPDATE keepass_users SET name = ?, email = ?, qr_label = ?, tags = ?, updated_at = ? WHERE id = ? RETURNING id"
+      : "INSERT INTO keepass_users (name, email, qr_label, tags, updated_at, created_at) VALUES (?, ?, ?, ?, ?, ?) RETURNING id";
+    try (Connection conn = DriverManager.getConnection(dbUrl);
+         PreparedStatement ps = conn.prepareStatement(sql))
     {
-      try (PreparedStatement ps = conn.prepareStatement("""
-        INSERT INTO keepass_users (name, email, qr_label, tags, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?)
-        ON CONFLICT(email) DO UPDATE SET
-          name       = excluded.name,
-          qr_label   = excluded.qr_label,
-          tags       = excluded.tags,
-          updated_at = excluded.updated_at
-      """))
+      ps.setString(1, name);
+      ps.setString(2, email);
+      ps.setString(3, qrLabel);
+      ps.setString(4, tags);
+      ps.setString(5, now);
+      if (id > 0) ps.setInt(6, id);
+      else        ps.setString(6, now);
+      try (ResultSet rs = ps.executeQuery())
       {
-        ps.setString(1, name);
-        ps.setString(2, email);
-        ps.setString(3, qrLabel);
-        ps.setString(4, tags);
-        ps.setString(5, now);
-        ps.setString(6, now);
-        ps.executeUpdate();
-      }
-      try (PreparedStatement q = conn.prepareStatement(
-          "SELECT id FROM keepass_users WHERE email = ?"))
-      {
-        q.setString(1, email);
-        try (ResultSet rs = q.executeQuery())
-        {
-          if (rs.next()) return rs.getInt("id");
-        }
+        if (rs.next()) return rs.getInt(1);
       }
     }
     catch (Exception e) { Log.e("[KeePassUserStore] upsert: " + e.getMessage()); }
@@ -97,13 +89,13 @@ public class KeePassUserStore
     List<User> list = new ArrayList<>();
     try (Connection conn = DriverManager.getConnection(dbUrl);
          PreparedStatement ps = conn.prepareStatement(
-           "SELECT id, name, email, qr_label, tags, updated_at FROM keepass_users ORDER BY name"))
+           "SELECT id, name, email, qr_label, tags, updated_at, user_id FROM keepass_users ORDER BY name"))
     {
       try (ResultSet rs = ps.executeQuery())
       {
         while (rs.next())
           list.add(new User(rs.getInt("id"), rs.getString("name"), rs.getString("email"),
-                            rs.getString("qr_label"), rs.getString("tags"), rs.getString("updated_at")));
+                            rs.getString("qr_label"), rs.getString("tags"), rs.getString("updated_at"), (Integer) rs.getObject("user_id")));
       }
     }
     catch (Exception e) { Log.e("[KeePassUserStore] findAll: " + e.getMessage()); }
@@ -114,18 +106,31 @@ public class KeePassUserStore
   {
     try (Connection conn = DriverManager.getConnection(dbUrl);
          PreparedStatement ps = conn.prepareStatement(
-           "SELECT id, name, email, qr_label, tags, updated_at FROM keepass_users WHERE id = ?"))
+           "SELECT id, name, email, qr_label, tags, updated_at, user_id FROM keepass_users WHERE id = ?"))
     {
       ps.setInt(1, id);
       try (ResultSet rs = ps.executeQuery())
       {
         if (rs.next())
           return new User(rs.getInt("id"), rs.getString("name"), rs.getString("email"),
-                          rs.getString("qr_label"), rs.getString("tags"), rs.getString("updated_at"));
+                          rs.getString("qr_label"), rs.getString("tags"), rs.getString("updated_at"), (Integer) rs.getObject("user_id"));
       }
     }
     catch (Exception e) { Log.e("[KeePassUserStore] findById: " + e.getMessage()); }
     return null;
+  }
+
+  /** Assigns the entry to a person (UserStore id), null: to nobody. */
+  public boolean assign(int id, Integer userId)
+  {
+    try (Connection conn = DriverManager.getConnection(dbUrl);
+         PreparedStatement ps = conn.prepareStatement("UPDATE keepass_users SET user_id = ? WHERE id = ?"))
+    {
+      ps.setObject(1, userId);
+      ps.setInt(2, id);
+      return ps.executeUpdate() > 0;
+    }
+    catch (Exception e) { Log.e("[KeePassUserStore] assign: " + e.getMessage()); return false; }
   }
 
   public void deleteById(int id)

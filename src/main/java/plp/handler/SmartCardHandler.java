@@ -8,7 +8,9 @@ import plp.lib.SmartCardCertStore;
 import plp.lib.SmartCardConfig;
 import plp.lib.SmartCardTokenStore;
 import plp.lib.SmartCardUserStore;
+import plp.lib.UserStore;
 import plp.ui.SmartCardPage;
+
 
 import com.google.zxing.BarcodeFormat;
 import com.google.zxing.EncodeHintType;
@@ -19,59 +21,60 @@ import org.json.JSONObject;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.List;
 import java.util.Properties;
 
 public class SmartCardHandler
 {
+  private static final String PAGE = "/admin/smartcard-user";
+
   public void registerRoutes(JavalinConfig config)
   {
     // ── Page ─────────────────────────────────────────────────────────────────
 
-    config.routes.get("/admin/smartcard-user", ctx ->
+    config.routes.get(PAGE, ctx ->
     {
-      List<SmartCardUserStore.User> users = SmartCardUserStore.getInstance().findAll();
-
-      SmartCardUserStore.User selected = null;
-      String selectParam = ctx.queryParam("select");
-      if (selectParam != null)
-      {
-        try { selected = SmartCardUserStore.getInstance().findById(Integer.parseInt(selectParam)); }
-        catch (NumberFormatException ignored) {}
-      }
-
-      ctx.contentType("text/html; charset=UTF-8");
+      SmartCardUserStore.User selected = SmartCardUserStore.getInstance().findById(UserHandler.intParam(ctx.queryParam("select")));
       List<SmartCardCertStore.Cert> certs = selected != null
         ? SmartCardCertStore.getInstance().findByUsername(selected.username()) : List.of();
-      ctx.result(SmartCardPage.render(users, selected, loadDefaultDomain(), certs,
-        SmartCardConfig.tokenTtlMinutes()));
+
+      ctx.contentType("text/html; charset=UTF-8");
+      ctx.result(SmartCardPage.render(SmartCardUserStore.getInstance().findAll(), selected, loadDefaultDomain(), certs,
+        SmartCardConfig.tokenTtlMinutes(), UserStore.getInstance().findAll(), ctx.queryParam("error")));
     });
 
-    // ── Save (upsert) ─────────────────────────────────────────────────────────
+    // ── Save ──────────────────────────────────────────────────────────────────
 
-    config.routes.post("/admin/smartcard-user/save", ctx ->
+    config.routes.post(PAGE + "/save", ctx ->
     {
+      int    id       = UserHandler.intParam(ctx.formParam("id"));
       String name     = ctx.formParam("name");
       String username = ctx.formParam("username");
       String email    = ctx.formParam("email");
       String domain   = ctx.formParam("domain");
+      if (name == null || name.isBlank())         { UserHandler.redirect(ctx, PAGE, id, "name-missing"); return; }
+      if (username == null || username.isBlank()) { UserHandler.redirect(ctx, PAGE, id, "username-missing"); return; }
+      username = username.trim();
 
-      if (name != null && username != null && !username.isBlank())
+      SmartCardUserStore.User entry = SmartCardUserStore.getInstance().findById(id);
+      SmartCardUserStore.User other = SmartCardUserStore.getInstance().findByUsername(username);
+      if (other != null && other.id() != id) { UserHandler.redirect(ctx, PAGE, id, "username-taken"); return; }
+      // the certificates are stored by username
+      if (entry != null && !entry.username().equals(username)
+        && !SmartCardCertStore.getInstance().findByUsername(entry.username()).isEmpty())
       {
-        int id = SmartCardUserStore.getInstance().upsert(
-          name.trim(), username.trim(),
-          email  != null ? email.trim()  : "",
-          domain != null ? domain.trim() : "");
-        Log.i("[SmartCardHandler] User saved: " + username);
-        ctx.redirect(adminUrl(ctx, "?select=" + id));
+        UserHandler.redirect(ctx, PAGE, id, "username-fixed");
+        return;
       }
-      else
-      {
-        ctx.redirect(adminUrl(ctx, ""));
-      }
+
+      int saved = SmartCardUserStore.getInstance().upsert(entry != null ? id : 0, name.trim(), username,
+        email  != null ? email.trim()  : "",
+        domain != null ? domain.trim() : "");
+      Log.i("[SmartCardHandler] User " + (saved > 0 ? "saved: " : "NOT saved: ") + username);
+      UserHandler.redirect(ctx, PAGE, saved > 0 ? saved : id, saved > 0 ? null : "save");
     });
 
     // ── QR code + JSON for an issued certificate (creates a new token, replacing the user's earlier one) ───────────────
@@ -135,7 +138,7 @@ public class SmartCardHandler
         }
       }
       catch (Exception e) { Log.e("[SmartCardHandler] issue: " + e.getMessage()); }
-      ctx.redirect(adminUrl(ctx, userId != null ? "?select=" + userId : ""));
+      UserHandler.redirect(ctx, PAGE, UserHandler.intParam(userId), null);
     });
 
     // ── PKCS#12 download (password chosen by the admin, nothing is stored) ────
@@ -190,7 +193,7 @@ public class SmartCardHandler
         }
         catch (NumberFormatException ignored) {}
       }
-      ctx.redirect(adminUrl(ctx, ""));
+      UserHandler.redirect(ctx, PAGE, 0, null);
     });
   }
 
@@ -207,7 +210,7 @@ public class SmartCardHandler
       try { SmartCardCert.load().writeCrl(); }
       catch (Exception e) { Log.e("[SmartCardHandler] writeCrl: " + e.getMessage()); }
     }
-    ctx.redirect(adminUrl(ctx, userId != null ? "?select=" + userId : ""));
+    UserHandler.redirect(ctx, PAGE, UserHandler.intParam(userId), null);
   }
 
   /** Deletes a revoked certificate. Active certificates are refused (revoke first). The CRL is rewritten without its entry. */
@@ -228,7 +231,7 @@ public class SmartCardHandler
         Log.e("[SmartCardHandler] Cert " + serial + " not deleted (not found or not revoked)");
       }
     }
-    ctx.redirect(adminUrl(ctx, userId != null ? "?select=" + userId : ""));
+    UserHandler.redirect(ctx, PAGE, UserHandler.intParam(userId), null);
   }
 
   private static String loadDefaultDomain()
@@ -249,14 +252,5 @@ public class SmartCardHandler
     }
     catch (Exception ignored) {}
     return p.getProperty("card.domain", "").trim();
-  }
-
-  private static String adminUrl(io.javalin.http.Context ctx, String suffix)
-  {
-    String tok = ctx.queryParam("token");
-    String base = "/admin/smartcard-user";
-    if (tok == null || tok.isBlank()) return base + suffix;
-    String sep = suffix.contains("?") ? "&" : "?";
-    return base + suffix + sep + "token=" + tok;
   }
 }

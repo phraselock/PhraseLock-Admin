@@ -8,69 +8,48 @@ public class Nav
 {
   public static DomContent bar(String currentPath)
   {
-    return div().with(
-
-      // ── Nav pills + Logo (same row) ─────────────────────────────────────
-      div()
-        .withStyle("display:flex;gap:8px;flex-wrap:wrap;margin-bottom:28px;align-items:center;")
-        .with(
-          tile("/admin/config",       "Config",        currentPath),
-          tile("/admin/appconfig",    "Application",   currentPath),
-          tile("/admin/mqttconfig",      "MQTT",             currentPath),
-          tile("/admin/smartcardconfig", "SmartCard",        currentPath),
-          tile("/admin/smartcard-user",  "SmartCard Users",  currentPath),
-          tile("/admin/keepass",         "KeePass",          currentPath),
-          tile("/admin/keepass-user",    "KeePass Users",    currentPath),
-          tile("/admin/keepass-device",  "KeePass Devices",  currentPath),
-          span("UUID")
-            .withStyle(
-              "padding:4px 14px;border-radius:20px;font-size:12px;cursor:pointer;" +
-              "border:1px dashed #aaa;background:#fff;color:#666;margin-left:6px;")
-            .attr("onclick", "openUuidModal()"),
-          img().withSrc("/admin/img/logo.png")
-            .withAlt("iPoxo IT GmbH")
-            .withStyle(
-              "max-height:48px;max-width:160px;object-fit:contain;" +
-              "border-radius:8px;margin-left:auto;")
-        ),
+    return aside().withClass("side").with(
+      div().withClass("brand").with(
+        img().withSrc("/admin/img/logo.png").withAlt("iPoxo IT GmbH"),
+        div(b("Phrase-Lock"), small("plp-admin"))
+      ),
+      nav().withClass("nav").with(
+        item("/admin/config",         "house",               "Overview",      currentPath),
+        item("/admin/user",           "users",               "Users",         currentPath),
+        item("/admin/smartcard-user", "identification-card", "SmartCards",    currentPath),
+        item("/admin/keepass-user",   "vault",               "KeePass Users", currentPath)
+      ),
+      Page.groupTitle("Configuration"),
+      nav().withClass("nav").with(
+        item("/admin/appconfig",       "sliders-horizontal", "Application", currentPath),
+        item("/admin/mqttconfig",      "cloud",              "MQTT",        currentPath),
+        item("/admin/smartcardconfig", "certificate",        "SmartCard",   currentPath),
+        item("/admin/keepass",         "vault",              "KeePass",     currentPath)
+      ),
+      Page.groupTitle("Tools"),
+      nav().withClass("nav").with(
+        item("/admin/keepass-device", "device-mobile", "KeePass Devices", currentPath),
+        button(Icon.of("key"), text("UUID Generator")).withType("button").withClass("row")
+          .attr("onclick", "openUuidModal()")
+      ),
 
       // ── UUID modal ──────────────────────────────────────────────────────
-      div().withId("uuid-modal")
-        .withStyle(
-          "display:none;position:fixed;top:0;left:0;right:0;bottom:0;" +
-          "background:rgba(0,0,0,0.4);z-index:1000;" +
-          "align-items:center;justify-content:center;")
-        .with(
-          div()
-            .withStyle(
-              "background:white;border-radius:12px;padding:28px 32px;" +
-              "box-shadow:0 8px 32px rgba(0,0,0,0.2);min-width:440px;")
-            .with(
-              div()
-                .withStyle("display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;")
-                .with(
-                  h3("UUID Generator").withStyle("margin:0;font-size:16px;"),
-                  span("x")
-                    .withStyle("cursor:pointer;font-size:20px;color:#999;line-height:1;")
-                    .attr("onclick", "closeUuidModal()")
-                ),
-              div().withId("uuid-display")
-                .withStyle(
-                  "font-family:monospace;font-size:15px;letter-spacing:1px;" +
-                  "padding:14px;background:#f5f5f5;border:1px solid #ddd;" +
-                  "border-radius:8px;text-align:center;margin-bottom:16px;"),
-              div()
-                .withStyle("display:flex;gap:10px;justify-content:center;")
-                .with(
-                  button("Generate")
-                    .attr("onclick", "newUuid()")
-                    .withStyle("padding:8px 22px;font-size:14px;cursor:pointer;"),
-                  button("Copy").withId("uuid-copy-btn")
-                    .attr("onclick", "copyUuid()")
-                    .withStyle("padding:8px 22px;font-size:14px;cursor:pointer;")
-                )
-            )
-        ),
+      div().withId("uuid-modal").withClass("dialog").with(
+        div().withClass("group pad").with(
+          div().withClass("head").with(
+            h2("UUID Generator"),
+            button(Icon.of("x")).withType("button").withClass("close")
+              .attr("aria-label", "Close").attr("onclick", "closeUuidModal()")
+          ),
+          div().withId("uuid-display").withClass("value mono"),
+          div().withClass("actions").with(
+            button("Generate").withType("button").withClass("button main")
+              .attr("onclick", "newUuid()"),
+            button("Copy").withId("uuid-copy-btn").withType("button").withClass("button")
+              .attr("onclick", "copyUuid()")
+          )
+        )
+      ),
 
       // ── Modal JS ────────────────────────────────────────────────────────
       script(rawHtml(
@@ -126,21 +105,12 @@ public class Nav
   public static DomContent footer()
   {
     int year = java.time.LocalDate.now().getYear();
-    return div()
-      .withStyle(
-        "max-width:1024px;margin:16px auto 40px auto;" +
-        "text-align:center;font-size:11px;color:#aaa;")
-      .withText("© " + year + " iPoxo IT GmbH — All rights reserved");
+    return j2html.TagCreator.footer("© " + year + " iPoxo IT GmbH — All rights reserved");
   }
 
-  private static DomContent tile(String href, String label, String currentPath)
+  private static DomContent item(String href, String icon, String label, String currentPath)
   {
-    boolean active = href.equals(currentPath);
-    return a(label).withHref(href).withStyle(
-      "padding:4px 14px;border-radius:20px;font-size:12px;text-decoration:none;" +
-      "border:1px solid " + (active ? "#444" : "#bbb") + ";" +
-      "background:"       + (active ? "#333" : "#f0f0f0") + ";" +
-      "color:"            + (active ? "#fff" : "#555") + ";"
-    );
+    return a(Icon.of(icon), text(label)).withHref(href)
+      .withClass(href.equals(currentPath) ? "row current" : "row");
   }
 }

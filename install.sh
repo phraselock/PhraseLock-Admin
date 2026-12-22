@@ -538,8 +538,12 @@ EOF
 
 # Secure all config files — they contain credentials. The service user must
 # own the directory: it writes the SQLite databases and the CRL there.
+# The databases hold private keys and tokens. They are created empty here (existing
+# ones keep their content), so that they are never readable by other local users.
+DB_FILES=("$INSTALL_DIR/users.db" "$INSTALL_DIR/smartcard-users.db" "$INSTALL_DIR/keepass-users.db" "$INSTALL_DIR/peer-config.db")
+touch "${DB_FILES[@]}"
 chown -R "$SERVICE_USER:$SERVICE_USER" "$INSTALL_DIR"
-chmod 600 "$APP_PROPS" "$MQTT_PROPS" "$KEEPASS_PROPS"
+chmod 600 "$APP_PROPS" "$MQTT_PROPS" "$KEEPASS_PROPS" "${DB_FILES[@]}"
 
 # ---------------------------------------------------------------------------
 # nginx include block

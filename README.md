@@ -93,6 +93,25 @@ sudo scripts/link-latest-jar.sh /opt/phraselock/fido2   # works the same for plp
 To go back, delete or rename the newer JAR and run it again, or set the link yourself
 (`ln -sfn plp-admin-<version>.jar plp-admin.jar`).
 
+## Users
+
+Three pages, each with its own list:
+
+| Page | Database | What it is for |
+|---|---|---|
+| **Users** (`/admin/user`) | `users.db` | The persons (name, email) and what is assigned to them |
+| **SmartCards** (`/admin/smartcard-user`) | `smartcard-users.db` | Windows account, certificates, QR code, P12 |
+| **KeePass Users** (`/admin/keepass-user`) | `keepass-users.db` | Label, filter tags, QR code |
+
+- SmartCards and KeePass users work with or without an assigned person. The assignment (column `user_id`) is for the
+  overview only; certificates, tags and phones are not affected by it.
+- Assign on the page **Users**: select the person, choose an entry, **Assign**. The selection offers the entries that
+  belong to nobody. **Open** leads to the entry on its own page. A person can have several entries of each kind.
+- **Create user** (at an entry that belongs to nobody) creates the person with name and email of the entry and assigns
+  the entry. If there is already a user with this email, nothing is created; assign the entry on the page **Users**.
+- **Unassign** and **Delete user** keep the SmartCard and KeePass entries, they only belong to nobody afterwards.
+- The username of a SmartCard is fixed while there are certificates for it.
+
 ## SmartCard certificates
 
 plp-admin issues the certificates for the virtual smartcard on the phone: one per user, with its own card GUID,
@@ -101,12 +120,12 @@ uses CA, certificates and CRL is described in [docs/smartcard-lab-samba.md](docs
 
 ### Issuing and revoking cards (admin UI)
 
-`/admin/smartcard-user`, select a user:
+`/admin/smartcard-user`, select a SmartCard, section Certificates:
 
 1. **Issue new certificate…** (confirmation popup) creates key + certificate and stores both as PEM in
    `smartcard-users.db`. Nothing else happens.
 2. **QR code** (per certificate row, QR valid for N minutes) creates an enrollment token for exactly that
-   certificate and shows the JSON `{"smartcard":{"token":"…","upn":"…","guid":"…"}}` (the guid is created when the certificate is issued and stored with it) plus the QR code. Only one token
+   certificate and shows a popup with the JSON `{"smartcard":{"token":"…","upn":"…","guid":"…"}}` (the guid is created when the certificate is issued and stored with it) plus the QR code. Only one token
    per user exists: a new one replaces the older. By default a token is not consumed and only expires;
    with `card.token.singleuse=true` it works for exactly one successful delivery.
 3. The phone calls `POST /api/mqtt/v1/validate/smartcard` with `devId`, `qrc` (pairing check against plp-core)
@@ -154,6 +173,10 @@ The private key of each card is stored unencrypted in `smartcard-users.db` (unle
 ---
 
 ## Development and release
+
+The admin UI follows the style of the Phrase-Lock apps: `src/main/resources/public/css/plp-admin.css` holds all
+colors and sizes, `src/main/resources/icons/` the symbols (Phosphor Light, MIT license), `plp.ui.Page` the page
+frame and shared building blocks.
 
 ```sh
 ./gradlew shadowJar          # build/libs/plp-admin-<version>.jar (version in build.gradle)

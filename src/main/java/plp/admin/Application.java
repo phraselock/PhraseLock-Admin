@@ -10,6 +10,7 @@ import plp.crypto.IClientCertIssuer;
 import plp.handler.ConfigHandler;
 import plp.handler.KeePassHandler;
 import plp.handler.SmartCardHandler;
+import plp.handler.UserHandler;
 
 /**
  * Starts a single Javalin instance that serves both the PLP API (port 7070)
@@ -38,6 +39,11 @@ public class Application
         sf.hostedPath = "/admin/img";
         sf.directory  = "/public/img";
       });
+      config.staticFiles.add(sf ->
+      {
+        sf.hostedPath = "/admin/css";
+        sf.directory  = "/public/css";
+      });
 
       config.routes.before(ctx ->
       {
@@ -48,7 +54,8 @@ public class Application
           return;
         }
 
-        if (ctx.path().startsWith("/admin/") && !ctx.path().startsWith("/admin/img/"))
+        if (ctx.path().startsWith("/admin/") && !ctx.path().startsWith("/admin/img/")
+          && !ctx.path().startsWith("/admin/css/"))
         {
           String token = AppConfig.adminToken();
           if (token.isEmpty() || token.equals(ctx.queryParam("token"))) return;
@@ -63,6 +70,7 @@ public class Application
       new PLPHandler(certIssuer).registerRoutes(config);
 
       // ── Admin UI routes (from plp-backend) ────────────────────────────────
+      new UserHandler().registerRoutes(config);
       new KeePassHandler().registerRoutes(config);
       new SmartCardHandler().registerRoutes(config);
       new ConfigHandler().registerRoutes(config);

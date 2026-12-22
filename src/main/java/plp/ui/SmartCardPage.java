@@ -1,7 +1,9 @@
 package plp.ui;
 
+import j2html.tags.DomContent;
 import plp.lib.SmartCardCertStore;
 import plp.lib.SmartCardUserStore;
+import plp.lib.UserStore;
 
 import java.util.List;
 
@@ -9,244 +11,142 @@ import static j2html.TagCreator.*;
 
 public class SmartCardPage
 {
-  private static final String CARD =
-    "max-width:1024px;margin:60px auto;padding:30px;" +
-    "background:white;border:0.5px solid #c0c0c0;" +
-    "border-radius:12px;box-shadow:0 2px 6px rgba(0,0,0,0.1);";
-
-  private static final String FIELD =
-    "padding:10px;margin-top:4px;margin-bottom:15px;" +
-    "background:#fafafa;border:1px solid #ddd;border-radius:8px;";
-
   public static String render(List<SmartCardUserStore.User> users, SmartCardUserStore.User selected, String defaultDomain,
-                              List<SmartCardCertStore.Cert> certs, int defaultTtl)
+                              List<SmartCardCertStore.Cert> certs, int defaultTtl, List<UserStore.User> persons, String error)
   {
-    String fId       = selected != null ? String.valueOf(selected.id()) : "";
-    String fName     = selected != null ? selected.name()               : "";
-    String fUsername = selected != null ? selected.username()           : "";
-    String fEmail    = selected != null ? selected.email()              : "";
-    String fDomain   = selected != null ? selected.domain()             : defaultDomain;
+    String fId    = selected != null ? String.valueOf(selected.id()) : "";
+    long   active = certs.stream().filter(c -> SmartCardCertStore.ACTIVE.equals(c.status())).count();
+    String hint   = active == 0 ? "" : active + " active certificate(s) stay valid. Revoke them first to block them. ";
 
-    return document(html(
-      head(title("SmartCard Users")),
-      body()
-        .withStyle("font-family:Arial,Helvetica,sans-serif;background-color:#f5f5f5;")
-        .with(
-          div().withStyle(CARD).with(
+    return Page.render("SmartCards", "/admin/smartcard-user",
+      text("Each SmartCard has a Windows account and certificates for the virtual smart card on the phone. The QR code delivers them."),
+      buildJs(),
+      Page.errorNote(error),
 
-            Nav.bar("/admin/smartcard-user"),
+      div().withClass("split").with(
 
-            h1("SmartCard Users").withStyle("text-align:center;margin-bottom:28px;"),
-
-            // ── Search + New User bar ─────────────────────────────────────
-            div().withStyle("display:flex;gap:10px;align-items:center;margin-bottom:12px;").with(
-              input().withType("text").withId("user-search")
-                .withPlaceholder("Search name, username or email…")
-                .withStyle(
-                  "flex:1;padding:7px 12px;font-size:13px;" +
-                  "border:1px solid #ddd;border-radius:6px;background:#fafafa;")
-                .attr("oninput", "filterUsers()"),
-              a("+ New User").withHref("/admin/smartcard-user")
-                .withStyle("font-size:13px;text-decoration:none;color:#333;white-space:nowrap;" +
-                           "padding:6px 14px;border:1px solid #bbb;border-radius:6px;")
-            ),
-
-            // ── User table ────────────────────────────────────────────────
+        // ── Search + list ─────────────────────────────────────────────────
+        div(
+          Page.searchField("user-search", "Search name, username or email…", "filterUsers()"),
+          div().withClass("group").with(
             users.isEmpty()
-              ? p("No users yet.").withStyle("color:#888;font-size:13px;")
-              : div().withStyle(
-                    "max-height:220px;overflow-y:auto;border:1px solid #eee;" +
-                    "border-radius:8px;margin-bottom:16px;")
-                  .with(table()
-                  .withStyle("width:100%;border-collapse:collapse;font-size:13px;")
-                  .with(
-                    thead(tr()
-                      .withStyle(
-                        "background:#f0f0f0;text-align:left;" +
-                        "position:sticky;top:0;z-index:1;")
-                      .with(
-                        th("Name").withStyle("padding:8px 10px;"),
-                        th("UPN").withStyle("padding:8px 10px;"),
-                        th("Email").withStyle("padding:8px 10px;"),
-                        th("Updated").withStyle("padding:8px 10px;"),
-                        th("").withStyle("padding:8px 10px;")
-                      )
-                    ),
-                    tbody().withId("user-tbody").with(
-                      each(users, u -> tr()
-                        .withStyle(
-                          "border-top:1px solid #eee;" +
-                          (selected != null && selected.id() == u.id()
-                            ? "background:#f5f9ff;" : ""))
-                        .attr("data-name",     u.name())
-                        .attr("data-username", u.username() + "@" + u.domain())
-                        .attr("data-email",    u.email())
-                        .with(
-                          td(u.name()).withStyle("padding:8px 10px;"),
-                          td(u.username() + "@" + u.domain()).withStyle("padding:8px 10px;color:#555;font-family:monospace;font-size:12px;"),
-                          td(u.email()).withStyle("padding:8px 10px;color:#555;"),
-                          td(u.updatedAt()).withStyle("padding:8px 10px;color:#aaa;font-size:12px;"),
-                          td().withStyle("padding:8px 10px;white-space:nowrap;").with(
-                            a("Select").withHref("/admin/smartcard-user?select=" + u.id())
-                              .withStyle("margin-right:10px;font-size:12px;text-decoration:none;color:#333;"),
-                            form().withMethod("post").withAction("/admin/smartcard-user/delete")
-                              .withStyle("display:inline;")
-                              .with(
-                                input().withType("hidden").withName("id").withValue(String.valueOf(u.id())),
-                                button("Delete").withType("submit")
-                                  .withStyle("font-size:12px;color:#cc0000;background:none;" +
-                                             "border:none;cursor:pointer;padding:0;")
-                                  .attr("onclick", "return confirm('Delete " + esc(u.name()) + "?')")
-                              )
-                          )
-                        )
-                      )
-                    )
-                  )),
+              ? p("No SmartCards yet.").withClass("empty")
+              : div().withId("user-list").withClass("scroll").with(each(users, u ->
+                  Page.linkRow("/admin/smartcard-user?select=" + u.id(), "identification-card", u.name(), u.username() + "@" + u.domain())
+                    .withClass(selected != null && selected.id() == u.id() ? "row selected" : "row")
+                    .attr("data-name",     u.name())
+                    .attr("data-username", u.username() + "@" + u.domain())
+                    .attr("data-email",    u.email()))),
+            a().withHref("/admin/smartcard-user").withClass("row")
+              .with(Page.rowStart("plus", "New SmartCard", span("Create an entry")))
+          )
+        ),
 
-            hr().withStyle("margin:0 0 28px 0;"),
-
-            // ── Form ──────────────────────────────────────────────────────
-            h3(selected != null ? "Edit User" : "New User")
-              .withStyle("margin-top:0;margin-bottom:20px;"),
-
-            form().withMethod("post").withAction("/admin/smartcard-user/save").with(
-
-              input().withType("hidden").withName("id").withValue(fId),
-
-              label("Name"),
-              input().withType("text").withName("name")
-                .withValue(fName)
-                .withPlaceholder("e.g. Max Mustermann")
-                .withStyle(FIELD + "width:calc(100% - 22px);display:block;font-size:14px;"),
-
-              label("Username (SAM account name)"),
-              input().withType("text").withName("username")
-                .withValue(fUsername)
-                .withPlaceholder("e.g. mmustermann")
-                .withStyle(FIELD + "width:calc(100% - 22px);display:block;font-size:14px;"),
-
-              label("Email"),
-              input().withType("text").withName("email")
-                .withValue(fEmail)
-                .withPlaceholder("e.g. max.mustermann@company.com")
-                .withStyle(FIELD + "width:calc(100% - 22px);display:block;font-size:14px;"),
-
-              label("Domain (for UPN: username@domain)"),
-              input().withType("text").withName("domain")
-                .withValue(fDomain)
-                .withPlaceholder("e.g. example.com")
-                .withStyle(FIELD + "width:calc(100% - 22px);display:block;font-size:14px;"),
-
-              div().withStyle("margin-top:4px;").with(
-                button("Save").withType("submit")
-                  .withStyle("padding:10px 24px;font-size:14px;cursor:pointer;")
-              )
+        div(
+          // ── Form ────────────────────────────────────────────────────────
+          Page.groupTitle(selected != null ? "Edit SmartCard" : "New SmartCard"),
+          form().withMethod("post").withAction("/admin/smartcard-user/save").withClass("group pad").with(
+            input().withType("hidden").withName("id").withValue(fId),
+            div().withClass("fields").with(
+              Page.field("name",     "Name",                              selected != null ? selected.name()     : "", "e.g. Max Mustermann", false),
+              Page.field("username", "Username (SAM account name)",       selected != null ? selected.username() : "", "e.g. mmustermann", !certs.isEmpty()),
+              Page.field("email",    "Email",                             selected != null ? selected.email()    : "", "e.g. max.mustermann@company.com", false),
+              Page.field("domain",   "Domain (for UPN: username@domain)", selected != null ? selected.domain()   : defaultDomain, "e.g. example.com", false)
             ),
-
-            // ── Issued certificates of the selected user ──────────────────
-            selected == null ? text("") : certSection(selected, certs, defaultTtl)
+            div().withClass("actions").with(
+              button("Save").withType("submit").withClass("button main"),
+              selected == null ? text("") : Page.createUserButton(persons, selected.userId()),
+              selected == null ? text("") : span(text("Updated " + selected.updatedAt()), Page.userLink(persons, selected.userId()),
+                text(certs.isEmpty() ? "" : " · The username is fixed while there are certificates for it.")).withClass("muted"),
+              selected == null ? text("") : button(Icon.of("trash"), text("Delete SmartCard")).withType("submit")
+                .withClass("button danger push")
+                .attr("form", "user-delete")
+                .attr("onclick", "return confirm('" + hint + "Delete SmartCard " + Page.esc(selected.username()) + "?')")
+            )
           ),
-          script(rawHtml(buildJs())),
-          Nav.footer()
-        )
-    ));
-  }
+          selected == null ? text("") : Page.createUserForm("smartcard", selected.id()),
+          selected == null ? text("") : form().withId("user-delete").withMethod("post")
+            .withAction("/admin/smartcard-user/delete")
+            .with(input().withType("hidden").withName("id").withValue(fId)),
 
-  private static j2html.tags.DomContent certSection(SmartCardUserStore.User user,
-                                                    List<SmartCardCertStore.Cert> certs, int defaultTtl)
-  {
-    String upn = user.username() + "@" + user.domain();
-    return div().withStyle("margin-top:32px;").with(
-      hr().withStyle("margin:0 0 20px 0;"),
-      h3("Certificates of " + upn).withStyle("margin-top:0;"),
-      form().withMethod("post").withAction("/admin/smartcard-user/cert/issue").withStyle("margin-bottom:16px;").with(
-        input().withType("hidden").withName("user").withValue(String.valueOf(user.id())),
-        button("Issue new certificate…").withType("submit")
-          .withStyle("padding:10px 24px;font-size:14px;cursor:pointer;")
-          .attr("onclick", "return confirm('Issue a new certificate for " + esc(upn) + " now?')")
-      ),
-      div().withStyle("display:flex;gap:10px;align-items:center;margin-bottom:10px;font-size:13px;").with(
-        label("QR code valid for (minutes)"),
-        input().withType("number").withId("qr-ttl").withValue(String.valueOf(defaultTtl))
-          .attr("min", "1").withStyle("width:90px;padding:6px;border:1px solid #ddd;border-radius:6px;")
-      ),
-      certs.isEmpty()
-        ? p("None issued yet.").withStyle("color:#888;font-size:13px;")
-        : div().withStyle("max-height:220px;overflow-y:auto;border:1px solid #eee;border-radius:8px;").with(
-          table().withStyle("width:100%;border-collapse:collapse;font-size:13px;").with(
-            thead(tr().withStyle("background:#f0f0f0;text-align:left;position:sticky;top:0;z-index:1;").with(
-              th("Serial").withStyle("padding:8px 10px;"),
-              th("GUID").withStyle("padding:8px 10px;"),
-              th("Issued").withStyle("padding:8px 10px;"),
-              th("Valid until").withStyle("padding:8px 10px;"),
-              th("Key").withStyle("padding:8px 10px;"),
-              th("Status").withStyle("padding:8px 10px;"),
-              th("").withStyle("padding:8px 10px;"),
-              th("").withStyle("padding:8px 10px;"))),
-            tbody().with(each(certs, c ->
-            {
-              boolean revoked = SmartCardCertStore.REVOKED.equals(c.status());
-              return tr().withStyle("border-top:1px solid #eee;").with(
-                td(c.serialHex().substring(0, Math.min(12, c.serialHex().length())) + "…")
-                  .withTitle(c.serialHex())
-                  .withStyle("padding:8px 10px;font-family:monospace;font-size:12px;"),
-                td(c.guid() != null ? c.guid() : "–").withStyle("padding:8px 10px;font-family:monospace;font-size:12px;color:#555;"),
-                td(c.issuedAt()).withStyle("padding:8px 10px;color:#555;"),
-                td(c.notAfter()).withStyle("padding:8px 10px;color:#555;"),
-                td(c.keyInfo()).withStyle("padding:8px 10px;color:#555;white-space:nowrap;"),
-                td(revoked ? "revoked " + c.revokedAt() : "active")
-                  .withStyle("padding:8px 10px;color:" + (revoked ? "#cc0000" : "#2a7a2a") + ";"),
-                td().withStyle("padding:8px 10px;").with(
-                  c.deliverable() && !revoked
-                    ? span().with(
-                        button("QR code").withType("button")
-                          .attr("onclick", "genEnrollQR('" + c.serialHex() + "')")
-                          .withStyle("font-size:12px;cursor:pointer;margin-right:6px;"),
-                        button("P12").withType("button")
-                          .attr("onclick", "downloadP12('" + c.serialHex() + "','" + esc(c.upn()) + "')")
-                          .withStyle("font-size:12px;cursor:pointer;"))
-                    : span(revoked ? "" : "–").withStyle("font-size:12px;color:#888;")),
-                td().withStyle("padding:8px 10px;").with(
-                  form().withMethod("post")
-                    .withAction("/admin/smartcard-user/cert/" + (revoked ? "reinstate" : "revoke"))
-                    .withStyle("display:inline;").with(
-                      input().withType("hidden").withName("serial").withValue(c.serialHex()),
-                      input().withType("hidden").withName("user").withValue(String.valueOf(user.id())),
-                      button(revoked ? "Reinstate" : "Revoke").withType("submit")
-                        .withStyle("font-size:12px;cursor:pointer;")),
-                  revoked
-                    ? form().withMethod("post").withAction("/admin/smartcard-user/cert/delete")
-                        .withStyle("display:inline;margin-left:6px;").with(
-                          input().withType("hidden").withName("serial").withValue(c.serialHex()),
-                          input().withType("hidden").withName("user").withValue(String.valueOf(user.id())),
-                          button("Delete").withType("submit")
-                            .attr("onclick", "return confirm('Delete this revoked certificate? Its entry also disappears from the CRL.')")
-                            .withStyle("font-size:12px;cursor:pointer;color:#fff;background:#cc0000;border:1px solid #cc0000;border-radius:4px;padding:2px 8px;"))
-                    : span())
-              );
-            }))
-          )),
-      label("JSON Preview").withStyle("display:block;margin-top:20px;"),
-      pre().withId("enroll-json")
-        .withStyle(FIELD + "font-size:12px;overflow-x:auto;white-space:pre-wrap;min-height:60px;")
-        .withText("Select a certificate and press \"QR code\"."),
-      div().withStyle("text-align:center;margin-top:16px;").with(
-        img().withId("enroll-qr").withSrc("")
-          .withStyle("display:none;border:1px solid #ddd;border-radius:8px;padding:10px;max-width:320px;"),
-        p("").withId("enroll-exp").withStyle("font-size:13px;color:#555;")
+          // ── Issued certificates of the selected SmartCard ───────────────
+          selected == null ? text("") : certSection(selected, certs, defaultTtl)
+        )
       )
     );
   }
 
-  private static String esc(String s)
+  private static DomContent certSection(SmartCardUserStore.User user, List<SmartCardCertStore.Cert> certs, int defaultTtl)
   {
-    return s.replace("\\", "\\\\").replace("\"", "\\\"").replace("'", "\\'");
+    String upn = user.username() + "@" + user.domain();
+    return div(
+      Page.groupTitle("Certificates of " + upn),
+      div().withClass("group").with(
+        certs.isEmpty()
+          ? p("None issued yet.").withClass("empty")
+          : div().withClass("scroll").with(each(certs, c -> certRow(user, c))),
+        div().withClass("row").with(
+          div().withClass("actions").withStyle("flex:1;").with(
+            form().withMethod("post").withAction("/admin/smartcard-user/cert/issue").with(
+              input().withType("hidden").withName("user").withValue(String.valueOf(user.id())),
+              button(Icon.of("plus"), text("Issue new certificate…")).withType("submit").withClass("button")
+                .attr("onclick", "return confirm('Issue a new certificate for " + Page.esc(upn) + " now?')")
+            ),
+            span().withClass("ttl push").with(
+              label("QR code valid for (minutes)").attr("for", "qr-ttl"),
+              input().withType("number").withId("qr-ttl").withValue(String.valueOf(defaultTtl)).attr("min", "1")
+            )
+          )
+        )
+      ),
+
+      Page.qrDialog("enroll-qr",
+        div("Setup → SmartCard → Plus"),
+        p("").withId("enroll-exp").withClass("muted"),
+        pre().withId("enroll-json").withClass("mono"))
+    );
+  }
+
+  private static DomContent certRow(SmartCardUserStore.User user, SmartCardCertStore.Cert c)
+  {
+    boolean revoked = SmartCardCertStore.REVOKED.equals(c.status());
+    return div().withClass(revoked ? "row certificate off" : "row certificate").with(
+      Page.rowStart(revoked ? "prohibit" : "certificate", "Valid until " + c.notAfter(),
+        span("Issued " + c.issuedAt() + " · " + c.keyInfo()),
+        span("Serial " + c.serialHex().substring(0, Math.min(12, c.serialHex().length())) + "…")
+          .withTitle(c.serialHex()).withClass("mono"),
+        span("GUID " + (c.guid() != null ? c.guid() : "–")).withClass("mono"),
+        Page.state(!revoked, revoked ? "Revoked " + c.revokedAt() : "Active"))
+    ).with(
+      span().withClass("actions").with(
+        c.deliverable() && !revoked
+          ? button(Icon.of("qr-code"), text("QR code")).withType("button").withClass("button small main")
+              .attr("onclick", "genEnrollQR('" + c.serialHex() + "')")
+          : text(""),
+        c.deliverable() && !revoked
+          ? button("P12").withType("button").withClass("button small")
+              .attr("onclick", "downloadP12('" + c.serialHex() + "','" + Page.esc(c.upn()) + "')")
+          : text(""),
+        form().withMethod("post")
+          .withAction("/admin/smartcard-user/cert/" + (revoked ? "reinstate" : "revoke")).with(
+            input().withType("hidden").withName("serial").withValue(c.serialHex()),
+            input().withType("hidden").withName("user").withValue(String.valueOf(user.id())),
+            button(revoked ? "Reinstate" : "Revoke").withType("submit")
+              .withClass(revoked ? "button small" : "button small danger")),
+        revoked
+          ? form().withMethod("post").withAction("/admin/smartcard-user/cert/delete").with(
+              input().withType("hidden").withName("serial").withValue(c.serialHex()),
+              input().withType("hidden").withName("user").withValue(String.valueOf(user.id())),
+              button("Delete").withType("submit").withClass("button small danger")
+                .attr("onclick", "return confirm('Delete this revoked certificate? Its entry also disappears from the CRL.')"))
+          : text("")
+      )
+    );
   }
 
   private static String buildJs()
   {
-    return
+    return Page.QR_DIALOG_JS +
       "function downloadP12(serial,upn){\n" +
       "  var pw=prompt('Password for the PKCS#12 of '+upn+':');\n" +
       "  if(!pw) return;\n" +
@@ -267,16 +167,16 @@ public class SmartCardPage
       "   .then(function(d){\n" +
       "     var img=document.getElementById('enroll-qr');\n" +
       "     img.src='data:image/png;base64,'+d.png;\n" +
-      "     img.style.display='inline-block';\n" +
+      "     img.style.display='block';\n" +
       "     document.getElementById('enroll-json').textContent=JSON.stringify(d.payload,null,2);\n" +
       "     var e=new Date(Date.now()+ttl*60000);\n" +
       "     document.getElementById('enroll-exp').textContent='Valid until '+e.toLocaleString();\n" +
-      "   }).catch(function(e){document.getElementById('enroll-exp').textContent='Error: '+e.message;});\n" +
+      "     openQR();\n" +
+      "   }).catch(function(e){alert('Error: '+e.message);});\n" +
       "}\n" +
       "function filterUsers(){\n" +
       "  var q=document.getElementById('user-search').value.toLowerCase();\n" +
-      "  var rows=document.querySelectorAll('#user-tbody tr');\n" +
-      "  rows.forEach(function(tr){\n" +
+      "  document.querySelectorAll('#user-list a.row').forEach(function(tr){\n" +
       "    var text=(tr.dataset.name+' '+tr.dataset.username+' '+tr.dataset.email).toLowerCase();\n" +
       "    tr.style.display=text.includes(q)?'':'none';\n" +
       "  });\n" +
