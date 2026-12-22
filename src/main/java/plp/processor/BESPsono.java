@@ -268,7 +268,7 @@ public class BESPsono extends BESCore
             byte[] iv = CTAP2EccJava.generateRandom(16);
             AESPlnk aes = new AESPlnk(FCOEM.hexStringToByteArray(sd),iv);
 
-            Log.i("MQTT_FULL_SYNC_REQUEST_PSONO payload: " + restResponse.body());
+            Log.i("MQTT_FULL_SYNC_REQUEST_PSONO payload: " + (restResponse.body() == null ? 0 : restResponse.body().length()) + " chars");
             PeerCom.sessionForPeer(peer).credList = buildPhraseXExportV030FromPsono(aes, sUUID, restResponse.body());
             if(PeerCom.sessionForPeer(peer).credList!=null && !PeerCom.sessionForPeer(peer).credList.isEmpty())
             {
@@ -276,7 +276,7 @@ public class BESPsono extends BESCore
               if(xmlCred!=null)
               {
                 //Log.i("MQTT_ENC_PAYLOAD_PSONO payload: " + prettyXml(xmlCred));
-                Log.i("MQTT_ENC_PAYLOAD_PSONO payload: " + xmlCred);
+                Log.i("MQTT_ENC_PAYLOAD_PSONO payload: " + xmlCred.length() + " chars");
                 byte[] mqttData = PeerCom.buildPayloadTransfer(peer,PeerCom.MQTT_ENC_PAYLOAD_PSONO,xmlCred, getServiceUuid());
                 if(mqttData!=null) {
                   String topic = PeerCom.pfxPEER + peer;
@@ -296,7 +296,7 @@ public class BESPsono extends BESCore
           if(xmlCred!=null)
           {
             //Log.i("MQTT_ENC_PAYLOAD_NEXT_PSONO payload: " + prettyXml(xmlCred));
-            Log.i("MQTT_ENC_PAYLOAD_NEXT_PSONO payload: " + xmlCred);
+            Log.i("MQTT_ENC_PAYLOAD_NEXT_PSONO payload: " + xmlCred.length() + " chars");
             byte[] mqttData = PeerCom.buildPayloadTransfer(peer,PeerCom.MQTT_ENC_PAYLOAD_NEXT_PSONO,xmlCred, getServiceUuid());
             if(mqttData!=null) {
               String topic = PeerCom.pfxPEER + peer;

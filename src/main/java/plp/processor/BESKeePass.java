@@ -371,7 +371,7 @@ public class BESKeePass extends BESCore
               byte[] iv = CTAP2EccJava.generateRandom(16);
               AESPlnk aes = new AESPlnk(FCOEM.hexStringToByteArray(sd), iv);
 
-              Log.i("MQTT_FULL_SYNC_REQUEST_KDBX payload: " + response);
+              Log.i("MQTT_FULL_SYNC_REQUEST_KDBX payload: " + response.length() + " chars");
 
               PeerCom.sessionForPeer(peer).credList = buildPhraseXExportV030FromKdbx(aes, sUUID, response);
               if (PeerCom.sessionForPeer(peer).credList != null && !PeerCom.sessionForPeer(peer).credList.isEmpty())
@@ -380,7 +380,7 @@ public class BESKeePass extends BESCore
                 if (xmlCred != null)
                 {
                   //Log.i("MQTT_ENC_PAYLOAD_KDBX payload: " + prettyXml(xmlCred));
-                  Log.i("MQTT_ENC_PAYLOAD_KDBX payload: " + xmlCred);
+                  Log.i("MQTT_ENC_PAYLOAD_KDBX payload: " + xmlCred.length() + " chars");
                   byte[] mqttData = PeerCom.buildPayloadTransfer(peer, PeerCom.MQTT_ENC_PAYLOAD_KDBX, xmlCred, getServiceUuid());
                   if (mqttData != null) {
                     String topic = PeerCom.pfxPEER + peer;
@@ -401,7 +401,7 @@ public class BESKeePass extends BESCore
           if(xmlCred!=null)
           {
             //Log.i("MQTT_ENC_PAYLOAD_NEXT_KDBX payload: " + prettyXml(xmlCred));
-            Log.i("MQTT_ENC_PAYLOAD_NEXT_KDBX payload: " + xmlCred);
+            Log.i("MQTT_ENC_PAYLOAD_NEXT_KDBX payload: " + xmlCred.length() + " chars");
             byte[] mqttData = PeerCom.buildPayloadTransfer(peer,PeerCom.MQTT_ENC_PAYLOAD_NEXT_KDBX,xmlCred, getServiceUuid());
             if(mqttData!=null) {
               String topic = PeerCom.pfxPEER + peer;

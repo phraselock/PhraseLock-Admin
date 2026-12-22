@@ -1,5 +1,6 @@
 package plp.api;
 
+import lib.Log;
 import org.json.JSONObject;
 
 import java.util.LinkedHashMap;
@@ -41,6 +42,12 @@ public class PLPResponse
     }
     sb.append("</root>");
     return sb.toString();
+  }
+
+  /** Returns a formatted dump (JSON) of the response for logging; secret fields are masked. */
+  public String dump()
+  {
+    return Log.json(PLPLogMask.maskFields(new JSONObject(fields)).toString());
   }
 
   private static String escapeXml(String value)

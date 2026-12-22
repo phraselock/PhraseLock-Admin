@@ -69,7 +69,8 @@ public class PLPHandler
     PLPResponse response = operation.run(ctx, req);
 
     String responseBody = req.asXml() ? response.toXml() : response.toJson();
-    Log.i("[validate] response:\n" + (req.asXml() ? Log.xml(responseBody) : Log.json(responseBody)));
+    // logged without the secret fields (see PLPLogMask)
+    Log.i("[validate] response:\n" + response.dump());
     ctx.result(responseBody);
   }
 

@@ -12,7 +12,7 @@ import java.util.regex.Pattern;
  * Generic request container for all /api/mqtt/v1/validate/* calls.
  * <p>
  * Fields are accessed by name via constants — no discrete record fields.
- * The full request (body + bearer) can be dumped for logging at any time.
+ * The request (body + bearer) can be dumped for logging at any time, secret fields are masked.
  */
 public class PLPRequest
 {
@@ -90,14 +90,14 @@ public class PLPRequest
   // ── Logging ───────────────────────────────────────────────────────────────
 
   /**
-   * Returns a formatted dump of the full request for logging.
+   * Returns a formatted dump of the request for logging; secret fields are masked.
    */
   public String dump()
   {
     JSONObject out = new JSONObject();
     out.put("path",   path);
-    out.put("bearer", bearer);
-    out.put("body",   json);
+    out.put("bearer", PLPLogMask.mask(bearer));
+    out.put("body",   PLPLogMask.maskFields(json));
     return Log.json(out.toString());
   }
 
