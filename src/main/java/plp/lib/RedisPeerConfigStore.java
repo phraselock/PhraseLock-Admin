@@ -17,7 +17,7 @@ public class RedisPeerConfigStore implements PeerConfigStore
   @Override
   public void writePeerConfig(String peer, String config)
   {
-    try (Jedis jedis = new Jedis("localhost", 6379))
+    try (Jedis jedis = new Jedis(Redis.HOST, Redis.PORT))
     {
       jedis.sadd(peer, config);
     }
@@ -30,7 +30,7 @@ public class RedisPeerConfigStore implements PeerConfigStore
   @Override
   public Set<String> readPeerConfig(String peer)
   {
-    try (Jedis jedis = new Jedis("localhost", 6379))
+    try (Jedis jedis = new Jedis(Redis.HOST, Redis.PORT))
     {
       return jedis.smembers(peer);
     }
@@ -45,7 +45,7 @@ public class RedisPeerConfigStore implements PeerConfigStore
   public Map<String, Set<String>> listPeerConfigs()
   {
     Map<String, Set<String>> result = new TreeMap<>();
-    try (Jedis jedis = new Jedis("localhost", 6379))
+    try (Jedis jedis = new Jedis(Redis.HOST, Redis.PORT))
     {
       ScanParams params = new ScanParams().match(PEER_PATTERN).count(200);
       String cursor = ScanParams.SCAN_POINTER_START;
@@ -70,7 +70,7 @@ public class RedisPeerConfigStore implements PeerConfigStore
   @Override
   public void deletePeerConfig(String peer)
   {
-    try (Jedis jedis = new Jedis("localhost", 6379))
+    try (Jedis jedis = new Jedis(Redis.HOST, Redis.PORT))
     {
       jedis.del(peer);
     }

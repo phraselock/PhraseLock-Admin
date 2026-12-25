@@ -2,22 +2,15 @@ package plp.lib;
 
 import com.ipoxo.plcore.lib.Log;
 
-import java.nio.file.Path;
-import java.sql.*;
-import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
-import java.util.ArrayList;
+import java.sql.SQLException;
 import java.util.List;
 
 /**
- * Register of issued SmartCard certificates (same SQLite file as SmartCardUserStore).
+ * Register of issued SmartCard certificates with their private keys.
  * The CRL is derived from the rows with status 'revoked'.
  */
 public class SmartCardCertStore
 {
-  private static final String DB_FILE = "smartcard-users.db";
-  private static final DateTimeFormatter FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
-
   public static final String ACTIVE  = "active";
   public static final String REVOKED = "revoked";
 
@@ -36,82 +29,31 @@ public class SmartCardCertStore
     return instance;
   }
 
-  private final String dbUrl;
-
-  private SmartCardCertStore()
-  {
-    Path dbPath = ConfigPathResolver.resolve(DB_FILE, SmartCardCertStore.class);
-    dbUrl = "jdbc:sqlite:" + dbPath.toAbsolutePath();
-    try (Connection conn = DriverManager.getConnection(dbUrl);
-         Statement stmt = conn.createStatement())
-    {
-      stmt.execute("""
-        CREATE TABLE IF NOT EXISTS smartcard_certs (
-          serial_hex TEXT PRIMARY KEY,
-          username   TEXT NOT NULL,
-          upn        TEXT NOT NULL,
-          issued_at  TEXT NOT NULL,
-          not_after  TEXT NOT NULL,
-          status     TEXT NOT NULL DEFAULT 'active',
-          revoked_at TEXT
-        )
-      """);
-    }
-    catch (Exception e) { Log.e("[SmartCardCertStore] init: " + e.getMessage()); }
-    // migrate: key + certificate stay here so the QR code can be created any number of times
-    // (columns p12/p12_password of earlier versions are no longer used)
-    for (String col : new String[]{"key_pem TEXT", "cert_pem TEXT", "guid TEXT"})
-    {
-      try (Connection conn = DriverManager.getConnection(dbUrl); Statement st = conn.createStatement())
-      { st.execute("ALTER TABLE smartcard_certs ADD COLUMN " + col); }
-      catch (SQLException ignored) {}
-    }
-  }
+  private SmartCardCertStore() {}
 
   public void add(String serialHex, String username, String upn, java.util.Date notAfter,
                   String keyPem, String certPem, String guid)
   {
-    String now = LocalDateTime.now().format(FMT);
-    String end = LocalDateTime.ofInstant(notAfter.toInstant(), java.time.ZoneId.systemDefault()).format(FMT);
-    try (Connection conn = DriverManager.getConnection(dbUrl);
-         PreparedStatement ps = conn.prepareStatement(
-           "INSERT INTO smartcard_certs (serial_hex, username, upn, issued_at, not_after, key_pem, cert_pem, guid) VALUES (?,?,?,?,?,?,?,?)"))
-    {
-      ps.setString(1, serialHex);
-      ps.setString(2, username);
-      ps.setString(3, upn);
-      ps.setString(4, now);
-      ps.setString(5, end);
-      ps.setString(6, keyPem);
-      ps.setString(7, certPem);
-      ps.setString(8, guid);
-      ps.executeUpdate();
-    }
-    catch (Exception e) { Log.e("[SmartCardCertStore] add: " + e.getMessage()); }
+    try { db().addCert(serialHex, username, upn, notAfter, keyPem, certPem, guid); }
+    catch (SQLException e) { Log.e("[SmartCardCertStore] add: " + e.getMessage()); }
   }
 
   public List<Cert> findByUsername(String username)
   {
-    return query("WHERE username = ? ORDER BY issued_at DESC", username);
+    try { return db().findCertsByUsername(username); }
+    catch (SQLException e) { Log.e("[SmartCardCertStore] findByUsername: " + e.getMessage()); return List.of(); }
   }
 
   public List<Cert> findRevoked()
   {
-    return query("WHERE status = 'revoked'", null);
+    try { return db().findRevokedCerts(); }
+    catch (SQLException e) { Log.e("[SmartCardCertStore] findRevoked: " + e.getMessage()); return List.of(); }
   }
 
   public void setRevoked(String serialHex, boolean revoked)
   {
-    try (Connection conn = DriverManager.getConnection(dbUrl);
-         PreparedStatement ps = conn.prepareStatement(
-           "UPDATE smartcard_certs SET status = ?, revoked_at = ? WHERE serial_hex = ?"))
-    {
-      ps.setString(1, revoked ? REVOKED : ACTIVE);
-      ps.setString(2, revoked ? LocalDateTime.now().format(FMT) : null);
-      ps.setString(3, serialHex);
-      ps.executeUpdate();
-    }
-    catch (Exception e) { Log.e("[SmartCardCertStore] setRevoked: " + e.getMessage()); }
+    try { db().setCertRevoked(serialHex, revoked); }
+    catch (SQLException e) { Log.e("[SmartCardCertStore] setRevoked: " + e.getMessage()); }
   }
 
   /**
@@ -121,14 +63,8 @@ public class SmartCardCertStore
    */
   public boolean deleteRevoked(String serialHex)
   {
-    try (Connection conn = DriverManager.getConnection(dbUrl);
-         PreparedStatement ps = conn.prepareStatement(
-           "DELETE FROM smartcard_certs WHERE serial_hex = ? AND status = 'revoked'"))
-    {
-      ps.setString(1, serialHex);
-      return ps.executeUpdate() > 0;
-    }
-    catch (Exception e) { Log.e("[SmartCardCertStore] deleteRevoked: " + e.getMessage()); return false; }
+    try { return db().deleteRevokedCert(serialHex); }
+    catch (SQLException e) { Log.e("[SmartCardCertStore] deleteRevoked: " + e.getMessage()); return false; }
   }
 
   /**
@@ -137,41 +73,25 @@ public class SmartCardCertStore
    */
   public boolean removeKey(String serialHex)
   {
-    try (Connection conn = DriverManager.getConnection(dbUrl);
-         PreparedStatement ps = conn.prepareStatement(
-           "UPDATE smartcard_certs SET key_pem = NULL WHERE serial_hex = ?"))
-    {
-      ps.setString(1, serialHex);
-      return ps.executeUpdate() > 0;
-    }
-    catch (Exception e) { Log.e("[SmartCardCertStore] removeKey: " + e.getMessage()); return false; }
+    try { return db().removeCertKey(serialHex); }
+    catch (SQLException e) { Log.e("[SmartCardCertStore] removeKey: " + e.getMessage()); return false; }
   }
 
   public Cert findBySerial(String serialHex)
   {
-    List<Cert> l = query("WHERE serial_hex = ?", serialHex);
-    return l.isEmpty() ? null : l.get(0);
+    try { return db().findCertBySerial(serialHex); }
+    catch (SQLException e) { Log.e("[SmartCardCertStore] findBySerial: " + e.getMessage()); return null; }
   }
 
   /** Returns the stored key and certificate, or null for certificates issued before they were kept. */
   public KeyCert getKeyCert(String serialHex)
   {
-    try (Connection conn = DriverManager.getConnection(dbUrl);
-         PreparedStatement ps = conn.prepareStatement(
-           "SELECT key_pem, cert_pem FROM smartcard_certs WHERE serial_hex = ?"))
-    {
-      ps.setString(1, serialHex);
-      try (ResultSet rs = ps.executeQuery())
-      {
-        if (rs.next() && rs.getString(1) != null) return new KeyCert(rs.getString(1), rs.getString(2));
-      }
-    }
-    catch (Exception e) { Log.e("[SmartCardCertStore] getKeyCert: " + e.getMessage()); }
-    return null;
+    try { return db().findKeyCert(serialHex); }
+    catch (SQLException e) { Log.e("[SmartCardCertStore] getKeyCert: " + e.getMessage()); return null; }
   }
 
   /** Key type and length of the certificate's public key for the admin list, for example "RSA 3072" or "EC 256"; "–" if unknown. */
-  private static String keyInfo(String certPem)
+  static String keyInfo(String certPem)
   {
     if (certPem == null || certPem.isBlank()) return "–";
     try
@@ -187,23 +107,8 @@ public class SmartCardCertStore
     catch (Exception e) { return "–"; }
   }
 
-  private List<Cert> query(String where, String arg)
+  private static DB db()
   {
-    List<Cert> list = new ArrayList<>();
-    try (Connection conn = DriverManager.getConnection(dbUrl);
-         PreparedStatement ps = conn.prepareStatement(
-           "SELECT serial_hex, username, upn, issued_at, not_after, status, revoked_at, key_pem IS NOT NULL, guid, cert_pem FROM smartcard_certs " + where))
-    {
-      if (arg != null) ps.setString(1, arg);
-      try (ResultSet rs = ps.executeQuery())
-      {
-        while (rs.next())
-          list.add(new Cert(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4),
-                            rs.getString(5), rs.getString(6), rs.getString(7), rs.getInt(8) == 1, rs.getString(9),
-                            keyInfo(rs.getString(10))));
-      }
-    }
-    catch (Exception e) { Log.e("[SmartCardCertStore] query: " + e.getMessage()); }
-    return list;
+    return DBFactory.getInstance();
   }
 }

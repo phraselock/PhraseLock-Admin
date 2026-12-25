@@ -2,9 +2,12 @@ package plp.api;
 
 import lib.Log;
 import io.javalin.config.JavalinConfig;
+import io.javalin.http.ContentType;
 import io.javalin.http.Context;
+import io.javalin.http.HttpStatus;
 import org.json.JSONObject;
 import plp.config.AppConfig;
+import plp.config.Paths;
 import plp.crypto.IClientCertIssuer;
 import plp.crypto.SmartCardCert;
 import plp.lib.SmartCardCertStore;
@@ -20,6 +23,8 @@ import java.util.HexFormat;
 
 public class PLPHandler
 {
+  private static final String EKU_OID_PREFIX = "1.3.6.1.4.1.59269.100.1.";
+
   private final IClientCertIssuer certIssuer;
 
   public PLPHandler(IClientCertIssuer certIssuer)
@@ -29,8 +34,8 @@ public class PLPHandler
 
   public void registerRoutes(JavalinConfig config)
   {
-    config.routes.post("/api/mqtt/v1/validate/*", this::resolve);
-    config.routes.get("/api/mqtt/v1/validate/*", this::resolve);
+    config.routes.post(Paths.API_VALIDATE + "/*", this::resolve);
+    config.routes.get(Paths.API_VALIDATE + "/*", this::resolve);
   }
 
   private void resolve(Context ctx) throws Exception
@@ -50,7 +55,7 @@ public class PLPHandler
       case "clientcertios" -> handle(ctx, this::clientCertIos);
       case "clientcertand" -> handle(ctx, this::clientCertAnd);
       case "test"         -> handle(ctx, this::test);
-      default             -> ctx.status(500);
+      default             -> ctx.status(HttpStatus.INTERNAL_SERVER_ERROR);
     }
   }
 
@@ -61,7 +66,7 @@ public class PLPHandler
 
   private void handle(Context ctx, Operation operation) throws Exception
   {
-    ctx.contentType("application/json");
+    ctx.contentType(ContentType.JSON);
 
     PLPRequest req = PLPRequest.from(ctx);
     Log.i("[validate] request:\n" + req.dump());
@@ -95,7 +100,7 @@ public class PLPHandler
       boolean bValid = jwt.isValid();
       if(bValid) {
         Log.i("verifyPairingData: JWT is valid!");
-        RestX restX = new RestX(coreHost + "/api/plp/v1/validate/licverify/");
+        RestX restX = new RestX(coreHost + Paths.CORE_LICENSE);
 
         JSONObject jsonBody = new JSONObject();
         jsonBody.put("devId", devID);
@@ -104,7 +109,7 @@ public class PLPHandler
         RestX.Response r = restX.post(jsonBody.toString(), Map.of("Authorization", "Bearer " + coreJwt));
 
         Log.d("verifyPairingData: http-request status: " + r.status());
-        if (r.status() == 200) {
+        if (r.status() == HttpStatus.OK.getCode()) {
           JSONObject jsonObj = new JSONObject(r.body());
           String valid = jsonObj.optString("valid", "0");
           if (Integer.valueOf(valid) == 1) {
@@ -242,7 +247,7 @@ public class PLPHandler
     if (req.get(PLPRequest.OS).equals("ios"))
     {
       String oidExt = req.has(PLPRequest.OID_EXT) ? req.get(PLPRequest.OID_EXT) : "0";
-      String ekuOid = "1.3.6.1.4.1.59269.100.1." + oidExt;
+      String ekuOid = EKU_OID_PREFIX + oidExt;
 
       String pwd = newPassword();
       String pkcs12Hex = certIssuer.issuePkcs12WithEku(pwd, req.get(PLPRequest.PORT), req.get(PLPRequest.DEFAULT_MODE), ekuOid);

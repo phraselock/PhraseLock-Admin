@@ -1,0 +1,49 @@
+package plp.ui;
+
+/** Result of an action that a page shows: the code in the address (parameter error) and its text. */
+public enum ErrorCode
+{
+  NAME_MISSING("name-missing",
+    "Not saved: a name is required."),
+  EMAIL_MISSING("email-missing",
+    "Not saved: an email is required."),
+  EMAIL_ARCHIVED("email-archived",
+    "Not saved: an archived user has this email. Restore this user on the page Users (Show archived)."),
+  EMAIL_TAKEN("email-taken",
+    "Not saved: this email is already used by another entry (it may belong to an archived user)."),
+  USERNAME_MISSING("username-missing",
+    "Not saved: a username is required."),
+  USERNAME_TAKEN("username-taken",
+    "Not saved: this username is already used by another SmartCard (it may belong to an archived user)."),
+  USERNAME_FIXED("username-fixed",
+    "Not saved: there are certificates for the current username."),
+  USER_EXISTS("user-exists",
+    "No user created: there is already a user with this email. Assign the entry on the page Users."),
+  HAS_CERTS("has-certs",
+    "Not deleted: there are certificates for this SmartCard. Revoke and delete them first, or archive the user to hide " +
+    "the SmartCard. A deleted certificate also leaves the CRL and is accepted again until it expires."),
+  ASSIGNED("assigned",
+    "Not assigned: the entry already belongs to another user."),
+  /** UserPage shows the entries that are in the way instead of this text. */
+  IN_USE("in-use",
+    "Not saved. See the log of plp-admin."),
+  FAILED("save",
+    "Not saved. See the log of plp-admin.");
+
+  public final String code;
+  public final String message;
+
+  ErrorCode(String code, String message)
+  {
+    this.code    = code;
+    this.message = message;
+  }
+
+  /** null without a code, FAILED for an unknown one. */
+  public static ErrorCode of(String code)
+  {
+    if (code == null) return null;
+    for (ErrorCode e : values()) if (e.code.equals(code)) return e;
+    return FAILED;
+  }
+}

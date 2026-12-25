@@ -38,7 +38,7 @@ Everything is signed by one CA, the **"PLC Test CA"**.
 | CRL of the issuing CA | DC: `/var/www/plc-crl/intermediate-ca.crl` (DER) | first the empty one from `ca-create-intermediate.sh`; then plp-admin overwrites it (`card.crl.file`) | nginx serves it at `http://dc.ad.example.test/intermediate-ca.crl`; Windows checks the KDC certificate with it |
 | CRL of the root (empty) | DC: `/var/www/plc-crl/root-ca.crl` (DER) | `ca-create.sh`, valid 10 years | nginx serves it at `http://dc.ad.example.test/root-ca.crl`; Windows checks the intermediate with it (`ROOT_CRL_URL`) |
 | CRL for the KDC (revoked cards) | DC: `/var/www/plc-crl/intermediate-ca.crl.pem` (the PEM next to the DER file) | plp-admin (`card.crl.file`), written there directly | Samba KDC (`pkinit_revoke`), checks card certificates |
-| Card certificate + key | `smartcard-users.db`, table `smartcard_certs` (`key_pem`, `cert_pem`) | plp-admin (`SmartCardCert`) | the phone; the PKCS#12 is built per API request with a fresh random password |
+| Card certificate + key | `phraselock.db`, table `smartcard_certs` (`key_pem`, `cert_pem`) | plp-admin (`SmartCardCert`) | the phone; the PKCS#12 is built per API request with a fresh random password |
 | CA in Windows | Root + NTAuth store on the client | manually / GPO | Windows validates chain |
 
 The pkinit directory contains exactly three files: `anchors.pem`, `kdc.pem`, `kdc.key`. The CRL for the KDC lives in the web folder (see "Revoking").
@@ -132,7 +132,7 @@ scp certs/CA/smartcard/crl/intermediate-ca.crl.pem dc.ad.example.test:/var/www/p
 ```sh
 # what is inside a certificate (issuer, SAN, EKU, CRL URL)
 openssl x509 -in kdc.pem -noout -text
-sqlite3 smartcard-users.db "select cert_pem from smartcard_certs where username='pluser1'" | openssl x509 -noout -text
+sqlite3 phraselock.db "select cert_pem from smartcard_certs where upn like 'pluser1@%'" | openssl x509 -noout -text
 
 # do two CA files match?
 openssl x509 -in a.crt -noout -fingerprint -sha256

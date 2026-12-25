@@ -1,6 +1,8 @@
 package plp.ui;
 
 import j2html.tags.DomContent;
+import plp.config.ConfigKeys;
+import plp.config.Paths;
 import plp.lib.KeePassUserStore;
 import plp.lib.UserStore;
 
@@ -11,15 +13,19 @@ import static j2html.TagCreator.*;
 
 public class KeePassPage
 {
-  public static String render(Properties mqtt, Properties keepass, List<KeePassUserStore.User> users, KeePassUserStore.User selected,
+  private static final int KEY_HEX_LENGTH = 64;
+
+  public static String render(Properties mqtt, Properties keepass, List<KeePassUserStore.User> all, KeePassUserStore.User selected,
                              List<UserStore.User> persons, String error, String token)
   {
-    boolean keysOk = value(mqtt, "bes.id.xpubl").length() == 64 && value(mqtt, "bes.id.ypubl").length() == 64;
-    String  uuid   = value(keepass, "service.uuid");
+    List<KeePassUserStore.User> users = all.stream()
+      .filter(u -> !Page.isArchived(persons, u.userId()) || selected != null && selected.id() == u.id()).toList();
+    boolean keysOk = value(mqtt, ConfigKeys.BES_ID_XPUBL).length() == KEY_HEX_LENGTH && value(mqtt, ConfigKeys.BES_ID_YPUBL).length() == KEY_HEX_LENGTH;
+    String  uuid   = value(keepass, ConfigKeys.SERVICE_UUID);
     boolean uuidOk = uuid.length() > 10 && !uuid.contains("x");
     String  fId    = selected != null ? String.valueOf(selected.id()) : "";
 
-    return Page.render("KeePass Users", "/admin/keepass-user",
+    return Page.render("KeePass Users", Paths.KEEPASS,
       text("Each KeePass user gets the entries of the KeePass database that carry one of the tags. The QR code sets up the phone."),
       buildJs(mqtt, keepass, token != null ? token : ""),
 
@@ -28,7 +34,7 @@ public class KeePassPage
         Page.state(keysOk, "Signature keys: " + (keysOk ? "OK" : "not configured")),
         Page.state(uuidOk, "Service UUID: "   + (uuidOk ? "OK" : "not configured"))
       ),
-      Page.errorNote(error),
+      Page.errorNote(ErrorCode.of(error)),
 
       div().withClass("split").with(
 
@@ -39,13 +45,13 @@ public class KeePassPage
             users.isEmpty()
               ? p("No KeePass users yet.").withClass("empty")
               : div().withId("user-list").withClass("scroll").with(each(users, u ->
-                  Page.linkRow("/admin/keepass-user?select=" + u.id(), "vault", u.name(), u.qrLabel().isBlank() ? u.email() : u.qrLabel())
+                  Page.linkRow(Paths.select(Paths.KEEPASS, u.id()), "vault", u.name(), u.qrLabel().isBlank() ? u.email() : u.qrLabel())
                     .withClass(selected != null && selected.id() == u.id() ? "row selected" : "row")
                     .attr("data-name",     u.name())
                     .attr("data-email",    u.email())
                     .attr("data-qrlabel",  u.qrLabel())
                     .attr("data-tags",     u.tags()))),
-            a().withHref("/admin/keepass-user").withClass("row")
+            a().withHref(Paths.KEEPASS).withClass("row")
               .with(Page.rowStart("plus", "New KeePass User", span("Create an entry")))
           )
         ),
@@ -53,7 +59,7 @@ public class KeePassPage
         div(
           // ── Form ────────────────────────────────────────────────────────
           Page.groupTitle(selected != null ? "Edit KeePass User" : "New KeePass User"),
-          form().withMethod("post").withAction("/admin/keepass-user/save").withClass("group pad").with(
+          form().withMethod("post").withAction(Paths.KEEPASS_SAVE).withClass("group pad").with(
             input().withType("hidden").withName("id").withValue(fId),
             div().withClass("fields").with(
               Page.field("name",  "Name",  selected != null ? selected.name()  : "", "e.g. Max Mustermann", false),
@@ -86,9 +92,9 @@ public class KeePassPage
                 .attr("onclick", "return confirm('Delete KeePass user " + Page.esc(selected.name()) + "?')")
             )
           ),
-          selected == null ? text("") : Page.createUserForm("keepass", selected.id()),
+          selected == null ? text("") : Page.createUserForm(UserStore.KEEPASS, selected.id()),
           selected == null ? text("") : form().withId("user-delete").withMethod("post")
-            .withAction("/admin/keepass-user/delete")
+            .withAction(Paths.KEEPASS_DELETE)
             .with(input().withType("hidden").withName("id").withValue(fId)),
 
           // ── JSON preview + QR ───────────────────────────────────────────
@@ -123,10 +129,10 @@ public class KeePassPage
 
   private static String buildJs(Properties mqtt, Properties keepass, String token)
   {
-    String xpubl = value(mqtt, "bes.id.xpubl");
-    String ypubl = value(mqtt, "bes.id.ypubl");
-    String uuid  = value(keepass, "service.uuid");
-    String tokenParam = token.isBlank() ? "" : "&token=" + Page.esc(token);
+    String xpubl = value(mqtt, ConfigKeys.BES_ID_XPUBL);
+    String ypubl = value(mqtt, ConfigKeys.BES_ID_YPUBL);
+    String uuid  = value(keepass, ConfigKeys.SERVICE_UUID);
+    String tokenParam = token.isBlank() ? "" : "&" + Paths.PARAM_TOKEN + "=" + Page.esc(token);
     return Page.QR_DIALOG_JS +
       "var CFG={uuid:\"" + Page.esc(uuid) + "\",x:\"" + Page.esc(xpubl) + "\",y:\"" + Page.esc(ypubl) + "\"};\n" +
       "function updatePreview(){\n" +
@@ -142,7 +148,7 @@ public class KeePassPage
       "  var tagsRaw=document.getElementById('f-tags').value;\n" +
       "  var tags=tagsRaw.split('\\n').map(function(t){return t.trim();}).filter(function(t){return t.length>0;});\n" +
       "  var img=document.getElementById('qrImage');\n" +
-      "  img.src='/admin/keepass-user/qr.png?name='+label+'&tags='+encodeURIComponent(tags.join(','))+'" + tokenParam + "';\n" +
+      "  img.src='" + Paths.KEEPASS_QR + "?name='+label+'&tags='+encodeURIComponent(tags.join(','))+'" + tokenParam + "';\n" +
       "  img.style.display='block';\n" +
       "  updatePreview();\n" +
       "  openQR();\n" +

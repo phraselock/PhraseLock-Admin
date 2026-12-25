@@ -1,5 +1,7 @@
 package plp.ui;
 
+import plp.config.Paths;
+
 import java.util.List;
 
 import static j2html.TagCreator.*;
@@ -10,32 +12,34 @@ public class ConfigPage
 
   public static String renderHub()
   {
-    return Page.render("Overview", "/admin/config",
+    return Page.render("Overview", Paths.CONFIG,
       text("Users, devices and settings of this Phrase-Lock server."), "",
       div().withClass("columns").with(
         section(
           Page.groupTitle("Users and devices"),
           div().withClass("group").with(
-            Page.linkRow("/admin/user", "users", "Users",
-              "The persons, with SmartCard and KeePass assigned"),
-            Page.linkRow("/admin/smartcard-user", "identification-card", "SmartCards",
+            Page.linkRow(Paths.USER, "users", "Users",
+              "The persons, with SmartCard, KeePass and FIDO keys"),
+            Page.linkRow(Paths.SMARTCARD, "identification-card", "SmartCards",
               "Issue, deliver and revoke card certificates"),
-            Page.linkRow("/admin/keepass-user", "vault", "KeePass Users",
+            Page.linkRow(Paths.KEEPASS, "vault", "KeePass Users",
               "Label, tags and QR code for the phone"),
-            Page.linkRow("/admin/keepass-device", "device-mobile", "KeePass Devices",
+            Page.linkRow(Paths.FIDO, "key", "FIDO Keys",
+              "Registration codes and registered keys"),
+            Page.linkRow(Paths.KEEPASS_DEVICE, "device-mobile", "KeePass Devices",
               "Stored keys of the synchronized phones")
           )
         ),
         section(
           Page.groupTitle("Configuration"),
           div().withClass("group").with(
-            Page.linkRow("/admin/appconfig", "sliders-horizontal", "Application",
+            Page.linkRow(Paths.APPLICATION_CONFIG, "sliders-horizontal", "Application",
               "Port, IP allowlist, CA directory, plp-core connection"),
-            Page.linkRow("/admin/mqttconfig", "cloud", "MQTT",
+            Page.linkRow(Paths.MQTT_CONFIG, "cloud", "MQTT",
               "Broker URL, TLS certificates, ECC signature keys"),
-            Page.linkRow("/admin/smartcardconfig", "certificate", "SmartCard",
+            Page.linkRow(Paths.SMARTCARD_CONFIG, "certificate", "SmartCard",
               "CA, certificate type, QR token and CRL"),
-            Page.linkRow("/admin/keepass", "vault", "KeePass",
+            Page.linkRow(Paths.KEEPASS_CONFIG, "vault", "KeePass",
               "Service UUID, database path, master password")
           )
         )

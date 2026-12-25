@@ -18,6 +18,7 @@ import org.linguafranca.pwdb.Group;
 import org.linguafranca.pwdb.kdbx.KdbxCreds;
 import org.linguafranca.pwdb.kdbx.jackson.JacksonDatabase;
 import org.linguafranca.pwdb.kdbx.jackson.JacksonEntry;
+import plp.config.ConfigKeys;
 import plp.handler.MqttService;
 import plp.lib.ConfigPathResolver;
 import plp.lib.PeerConfigStoreFactory;
@@ -54,7 +55,9 @@ import java.util.*;
  */
 public class BESKeePass extends BESCore
 {
-  private static final String PROPERTIES = "keepass.properties";
+  private static final int IV_BYTES = 16;
+
+  private static final String PROPERTIES = ConfigKeys.KEEPASS_PROPERTIES;
 
   // ── Result keys ──────────────────────────────────────────────────────────
 
@@ -85,7 +88,7 @@ public class BESKeePass extends BESCore
   /** Returns the service UUID from keepass.properties. */
   public String getServiceUuid()
   {
-    return config != null ? config.getProperty("service.uuid", "") : "";
+    return config != null ? config.getProperty(ConfigKeys.SERVICE_UUID, "") : "";
   }
 
   private BESKeePass() {}
@@ -99,8 +102,8 @@ public class BESKeePass extends BESCore
   public void initialize(MqttService mqtt) throws Exception
   {
     config         = loadConfig();
-    cachedFilePath = required(config, "keepass.file");
-    cachedPassword = required(config, "keepass.password");
+    cachedFilePath = required(config, ConfigKeys.KEEPASS_FILE);
+    cachedPassword = required(config, ConfigKeys.KEEPASS_PASSWORD);
 
     // Load database once
     loadDatabase();
@@ -109,7 +112,7 @@ public class BESKeePass extends BESCore
     startFileWatcher(Path.of(cachedFilePath));
 
     // ── Register topic once the connection is established ─────────────────
-    String serviceUuid = config.getProperty("service.uuid", "");
+    String serviceUuid = config.getProperty(ConfigKeys.SERVICE_UUID, "");
     if (!serviceUuid.isBlank())
     {
       String topicBase = PeerCom.pfxBES + serviceUuid;
@@ -314,9 +317,9 @@ public class BESKeePass extends BESCore
 
   private void sendToPeerPublicData(String peerAdrGUID)
   {
-    String sd = MqttService.getInstance().getConfig().getProperty("bes.id.dpriv");
-    String sx = MqttService.getInstance().getConfig().getProperty("bes.id.xpubl");
-    String sy = MqttService.getInstance().getConfig().getProperty("bes.id.ypubl");
+    String sd = MqttService.getInstance().getConfig().getProperty(ConfigKeys.BES_ID_DPRIV);
+    String sx = MqttService.getInstance().getConfig().getProperty(ConfigKeys.BES_ID_XPUBL);
+    String sy = MqttService.getInstance().getConfig().getProperty(ConfigKeys.BES_ID_YPUBL);
 
     byte[] d = FCOEM.hexStringToByteArray(sd);
     byte[] x = FCOEM.hexStringToByteArray(sx);
@@ -365,10 +368,10 @@ public class BESKeePass extends BESCore
             if (response != null)
             {
               Properties cfg = config;
-              String sUUID = cfg.getProperty("service.uuid", null);
-              String sd = MqttService.getInstance().getConfig().getProperty("bes.id.dpriv");
+              String sUUID = cfg.getProperty(ConfigKeys.SERVICE_UUID, null);
+              String sd = MqttService.getInstance().getConfig().getProperty(ConfigKeys.BES_ID_DPRIV);
 
-              byte[] iv = CTAP2EccJava.generateRandom(16);
+              byte[] iv = CTAP2EccJava.generateRandom(IV_BYTES);
               AESPlnk aes = new AESPlnk(FCOEM.hexStringToByteArray(sd), iv);
 
               Log.i("MQTT_FULL_SYNC_REQUEST_KDBX payload: " + response.length() + " chars");
@@ -516,8 +519,8 @@ public class BESKeePass extends BESCore
     if (cachedList == null)
     {
       config         = loadConfig();
-      cachedFilePath = required(config, "keepass.file");
-      cachedPassword = required(config, "keepass.password");
+      cachedFilePath = required(config, ConfigKeys.KEEPASS_FILE);
+      cachedPassword = required(config, ConfigKeys.KEEPASS_PASSWORD);
       loadDatabase();
     }
     return new ArrayList<>(cachedList); // defensive copy

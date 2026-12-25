@@ -1,6 +1,7 @@
 package plp.ui;
 
 import j2html.tags.DomContent;
+import plp.config.Paths;
 import plp.lib.SmartCardCertStore;
 import plp.lib.SmartCardUserStore;
 import plp.lib.UserStore;
@@ -11,17 +12,20 @@ import static j2html.TagCreator.*;
 
 public class SmartCardPage
 {
-  public static String render(List<SmartCardUserStore.User> users, SmartCardUserStore.User selected, String defaultDomain,
+  /** Digits of the serial number shown in the list. */
+  private static final int SERIAL_SHOWN = 12;
+
+  public static String render(List<SmartCardUserStore.User> all, SmartCardUserStore.User selected, String defaultDomain,
                               List<SmartCardCertStore.Cert> certs, int defaultTtl, List<UserStore.User> persons, String error)
   {
+    List<SmartCardUserStore.User> users = all.stream()
+      .filter(u -> !Page.isArchived(persons, u.userId()) || selected != null && selected.id() == u.id()).toList();
     String fId    = selected != null ? String.valueOf(selected.id()) : "";
-    long   active = certs.stream().filter(c -> SmartCardCertStore.ACTIVE.equals(c.status())).count();
-    String hint   = active == 0 ? "" : active + " active certificate(s) stay valid. Revoke them first to block them. ";
 
-    return Page.render("SmartCards", "/admin/smartcard-user",
+    return Page.render("SmartCards", Paths.SMARTCARD,
       text("Each SmartCard has a Windows account and certificates for the virtual smart card on the phone. The QR code delivers them."),
       buildJs(),
-      Page.errorNote(error),
+      Page.errorNote(ErrorCode.of(error)),
 
       div().withClass("split").with(
 
@@ -32,12 +36,12 @@ public class SmartCardPage
             users.isEmpty()
               ? p("No SmartCards yet.").withClass("empty")
               : div().withId("user-list").withClass("scroll").with(each(users, u ->
-                  Page.linkRow("/admin/smartcard-user?select=" + u.id(), "identification-card", u.name(), u.username() + "@" + u.domain())
+                  Page.linkRow(Paths.select(Paths.SMARTCARD, u.id()), "identification-card", u.name(), u.username() + "@" + u.domain())
                     .withClass(selected != null && selected.id() == u.id() ? "row selected" : "row")
                     .attr("data-name",     u.name())
                     .attr("data-username", u.username() + "@" + u.domain())
                     .attr("data-email",    u.email()))),
-            a().withHref("/admin/smartcard-user").withClass("row")
+            a().withHref(Paths.SMARTCARD).withClass("row")
               .with(Page.rowStart("plus", "New SmartCard", span("Create an entry")))
           )
         ),
@@ -45,7 +49,7 @@ public class SmartCardPage
         div(
           // ── Form ────────────────────────────────────────────────────────
           Page.groupTitle(selected != null ? "Edit SmartCard" : "New SmartCard"),
-          form().withMethod("post").withAction("/admin/smartcard-user/save").withClass("group pad").with(
+          form().withMethod("post").withAction(Paths.SMARTCARD_SAVE).withClass("group pad").with(
             input().withType("hidden").withName("id").withValue(fId),
             div().withClass("fields").with(
               Page.field("name",     "Name",                              selected != null ? selected.name()     : "", "e.g. Max Mustermann", false),
@@ -61,12 +65,12 @@ public class SmartCardPage
               selected == null ? text("") : button(Icon.of("trash"), text("Delete SmartCard")).withType("submit")
                 .withClass("button danger push")
                 .attr("form", "user-delete")
-                .attr("onclick", "return confirm('" + hint + "Delete SmartCard " + Page.esc(selected.username()) + "?')")
+                .attr("onclick", "return confirm('Delete SmartCard " + Page.esc(selected.username()) + "?')")
             )
           ),
-          selected == null ? text("") : Page.createUserForm("smartcard", selected.id()),
+          selected == null ? text("") : Page.createUserForm(UserStore.SMARTCARD, selected.id()),
           selected == null ? text("") : form().withId("user-delete").withMethod("post")
-            .withAction("/admin/smartcard-user/delete")
+            .withAction(Paths.SMARTCARD_DELETE)
             .with(input().withType("hidden").withName("id").withValue(fId)),
 
           // ── Issued certificates of the selected SmartCard ───────────────
@@ -87,7 +91,7 @@ public class SmartCardPage
           : div().withClass("scroll").with(each(certs, c -> certRow(user, c))),
         div().withClass("row").with(
           div().withClass("actions").withStyle("flex:1;").with(
-            form().withMethod("post").withAction("/admin/smartcard-user/cert/issue").with(
+            form().withMethod("post").withAction(Paths.SMARTCARD_CERT_ISSUE).with(
               input().withType("hidden").withName("user").withValue(String.valueOf(user.id())),
               button(Icon.of("plus"), text("Issue new certificate…")).withType("submit").withClass("button")
                 .attr("onclick", "return confirm('Issue a new certificate for " + Page.esc(upn) + " now?')")
@@ -113,7 +117,7 @@ public class SmartCardPage
     return div().withClass(revoked ? "row certificate off" : "row certificate").with(
       Page.rowStart(revoked ? "prohibit" : "certificate", "Valid until " + c.notAfter(),
         span("Issued " + c.issuedAt() + " · " + c.keyInfo()),
-        span("Serial " + c.serialHex().substring(0, Math.min(12, c.serialHex().length())) + "…")
+        span("Serial " + c.serialHex().substring(0, Math.min(SERIAL_SHOWN, c.serialHex().length())) + "…")
           .withTitle(c.serialHex()).withClass("mono"),
         span("GUID " + (c.guid() != null ? c.guid() : "–")).withClass("mono"),
         Page.state(!revoked, revoked ? "Revoked " + c.revokedAt() : "Active"))
@@ -128,13 +132,13 @@ public class SmartCardPage
               .attr("onclick", "downloadP12('" + c.serialHex() + "','" + Page.esc(c.upn()) + "')")
           : text(""),
         form().withMethod("post")
-          .withAction("/admin/smartcard-user/cert/" + (revoked ? "reinstate" : "revoke")).with(
+          .withAction(revoked ? Paths.SMARTCARD_CERT_REINSTATE : Paths.SMARTCARD_CERT_REVOKE).with(
             input().withType("hidden").withName("serial").withValue(c.serialHex()),
             input().withType("hidden").withName("user").withValue(String.valueOf(user.id())),
             button(revoked ? "Reinstate" : "Revoke").withType("submit")
               .withClass(revoked ? "button small" : "button small danger")),
         revoked
-          ? form().withMethod("post").withAction("/admin/smartcard-user/cert/delete").with(
+          ? form().withMethod("post").withAction(Paths.SMARTCARD_CERT_DELETE).with(
               input().withType("hidden").withName("serial").withValue(c.serialHex()),
               input().withType("hidden").withName("user").withValue(String.valueOf(user.id())),
               button("Delete").withType("submit").withClass("button small danger")
@@ -151,7 +155,7 @@ public class SmartCardPage
       "  var pw=prompt('Password for the PKCS#12 of '+upn+':');\n" +
       "  if(!pw) return;\n" +
       "  var tok=new URLSearchParams(location.search).get('token');\n" +
-      "  fetch('/admin/smartcard-user/cert/p12'+(tok?'?token='+encodeURIComponent(tok):''),\n" +
+      "  fetch('" + Paths.SMARTCARD_CERT_P12 + "'+(tok?'?token='+encodeURIComponent(tok):''),\n" +
       "    {method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},\n" +
       "     body:new URLSearchParams({serial:serial,password:pw})})\n" +
       "   .then(function(r){return r.ok?r.blob():r.text().then(function(t){throw new Error(t);});})\n" +
@@ -162,7 +166,7 @@ public class SmartCardPage
       "function genEnrollQR(serial){\n" +
       "  var ttl=parseInt(document.getElementById('qr-ttl').value,10)||1;\n" +
       "  var tok=new URLSearchParams(location.search).get('token');\n" +
-      "  var url='/admin/smartcard-user/qr.json?serial='+encodeURIComponent(serial)+'&ttl='+ttl+(tok?'&token='+encodeURIComponent(tok):'');\n" +
+      "  var url='" + Paths.SMARTCARD_QR + "?serial='+encodeURIComponent(serial)+'&ttl='+ttl+(tok?'&token='+encodeURIComponent(tok):'');\n" +
       "  fetch(url).then(function(r){return r.ok?r.json():r.text().then(function(t){throw new Error(t);});})\n" +
       "   .then(function(d){\n" +
       "     var img=document.getElementById('enroll-qr');\n" +

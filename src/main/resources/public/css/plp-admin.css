@@ -153,3 +153,41 @@ input[readonly] { background: #F4F6F9; color: var(--explain); }
   #qr-modal .qr > div { height: 300px; display: flex; flex-direction: column; }
   #qr-modal .qr pre { flex: 1; min-height: 0; overflow: auto; margin-bottom: 0; }
 }
+.archived-link { display: inline-block; margin: 10px 12px; font-size: 13px; }
+
+/* FIDO: registration code, keys of a user */
+.row .code { display: flex; align-items: center; gap: 14px; width: 350px; flex: none; }
+#fido-list .actions { min-width: 148px; }   /* same column if "New code" is missing */
+.state.ok::before { background: var(--green); }
+.state.none::before { background: #A9A9AF; }
+@media (max-width: 1080px) {
+  #fido-list .row { flex-wrap: wrap; }
+  #fido-list .text { flex-basis: calc(100% - 46px); }
+  #fido-list .code { width: 100%; padding-left: 46px; flex-wrap: wrap; gap: 6px 14px; }
+  #fido-list .button { white-space: nowrap; }
+  #fido-list .actions { padding-left: 46px; }
+}
+.token { font-family: ui-monospace, Consolas, "Liberation Mono", monospace; font-size: 20px; font-weight: 600; letter-spacing: 3px; color: var(--blue); }
+.dn-input { padding: 6px 10px; min-width: 130px; }
+
+/* keys of a user */
+.keys { width: 100%; border-collapse: collapse; font-size: 13px; }
+.keys th { padding: 11px 8px; text-align: left; font-size: 12px; font-weight: 400; color: var(--secondary); background: #F7FAFD; }
+.keys td { padding: 9px 8px; border-top: 1px solid var(--background); color: var(--explain); }
+.keys td b { color: #000; font-size: 14px; font-weight: 600; }
+.keys th:first-child, .keys td:first-child { padding-left: 18px; }
+.keys td:last-child { padding-right: 14px; }
+.keys th:first-child { width: 150px; }
+.keys .domain { overflow-wrap: anywhere; }
+.keys .date, .keys .button { white-space: nowrap; }
+.keys .actions { flex-wrap: nowrap; justify-content: flex-end; }
+@media (max-width: 1080px) {
+  .keys thead { display: none; }
+  .keys tr { display: block; padding: 10px 18px 12px; }
+  .keys tr + tr { border-top: 1px solid var(--background); }
+  .keys td, .keys td:first-child, .keys td:last-child { display: block; padding: 1px 0; border: 0; }
+  .keys .actions { justify-content: flex-start; padding-top: 6px; }
+}
+
+.edit-actions { display: flex; gap: 8px; }
+[hidden] { display: none !important; }

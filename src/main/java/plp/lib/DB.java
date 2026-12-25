@@ -1,0 +1,128 @@
+package plp.lib;
+
+import java.sql.SQLException;
+import java.util.Date;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * All accesses of plp-admin to its database, without any SQL. DBSqlite implements them for SQLite.
+ * <p>
+ * To connect another database, write a class with the same methods (for example DBPostgres) and add it to DBFactory;
+ * nothing else in the program has to change. The program reaches the data through UserStore, SmartCardUserStore,
+ * SmartCardCertStore, SmartCardTokenStore, KeePassUserStore, SqlitePeerConfigStore, PendingUserDao, CredentialDao and
+ * SessionDao, which call the methods here.
+ * <p>
+ * Every implementation has to guarantee: a person, a SmartCard and a FIDO user cannot be deleted while something refers
+ * to them (the delete methods return false or throw), emails of persons are unique regardless of upper and lower case.
+ */
+public interface DB
+{
+  // ── Persons (UserStore) ───────────────────────────────────────────────────
+
+  /** Returns the id. email may be null or empty. */
+  int createUser(String name, String email) throws SQLException;
+  boolean updateUser(int id, String name, String email) throws SQLException;
+
+  /** All persons sorted by name, the archived ones too. */
+  List<UserStore.User> findUsers() throws SQLException;
+  UserStore.User findUserById(int id) throws SQLException;
+  UserStore.User findUserByEmail(String email) throws SQLException;
+  UserStore.References references(int userId) throws SQLException;
+
+  /** In one transaction: sets the archive date, removes an open registration code and the login sessions. */
+  boolean archiveUser(int id) throws SQLException;
+  boolean restoreUser(int id) throws SQLException;
+  boolean deleteUser(int id) throws SQLException;
+
+  // ── SmartCards (SmartCardUserStore) ───────────────────────────────────────
+
+  /** Inserts (id 0) or updates an entry. Returns the id, or -1 if there is no entry with this id. */
+  int saveSmartCard(int id, String name, String username, String email, String domain) throws SQLException;
+  List<SmartCardUserStore.User> findSmartCards() throws SQLException;
+  SmartCardUserStore.User findSmartCardById(int id) throws SQLException;
+  SmartCardUserStore.User findSmartCardByUsername(String username) throws SQLException;
+  boolean assignSmartCard(int id, Integer userId) throws SQLException;
+  boolean deleteSmartCard(int id) throws SQLException;
+
+  // ── Certificates and private keys of the SmartCards (SmartCardCertStore) ──
+
+  /** username: SmartCard the certificate belongs to. */
+  void addCert(String serialHex, String username, String upn, Date notAfter, String keyPem, String certPem, String guid) throws SQLException;
+  List<SmartCardCertStore.Cert> findCertsByUsername(String username) throws SQLException;
+  List<SmartCardCertStore.Cert> findRevokedCerts() throws SQLException;
+  SmartCardCertStore.Cert findCertBySerial(String serialHex) throws SQLException;
+
+  /** Null if there is no private key (any more). */
+  SmartCardCertStore.KeyCert findKeyCert(String serialHex) throws SQLException;
+  void setCertRevoked(String serialHex, boolean revoked) throws SQLException;
+
+  /** Deletes the certificate only if it is revoked. */
+  boolean deleteRevokedCert(String serialHex) throws SQLException;
+  boolean removeCertKey(String serialHex) throws SQLException;
+
+  // ── Tokens of the SmartCard QR codes (SmartCardTokenStore) ────────────────
+
+  /** Times in milliseconds; usedAt is null as long as the token has not been used. */
+  record SmartCardToken(String username, String serialHex, long expiresAt, Long usedAt) {}
+
+  /** In one transaction: deletes all tokens of the same SmartCard and all expired ones, then stores the new one. */
+  void replaceSmartCardToken(String token, String serialHex, long now, long expiresAt) throws SQLException;
+  SmartCardToken findSmartCardToken(String token) throws SQLException;
+  void markSmartCardTokenUsed(String token, long now) throws SQLException;
+
+  // ── KeePass users (KeePassUserStore) ──────────────────────────────────────
+
+  /** Inserts (id 0) or updates an entry. Returns the id, or -1 if there is no entry with this id. */
+  int saveKeePassUser(int id, String name, String email, String qrLabel, String tags) throws SQLException;
+  List<KeePassUserStore.User> findKeePassUsers() throws SQLException;
+  KeePassUserStore.User findKeePassUserById(int id) throws SQLException;
+  boolean assignKeePassUser(int id, Integer userId) throws SQLException;
+  boolean deleteKeePassUser(int id) throws SQLException;
+
+  // ── Public keys of the phones for the KeePass sync (SqlitePeerConfigStore) ─
+
+  void writePeerConfig(String peer, String config) throws SQLException;
+  String readPeerConfig(String peer) throws SQLException;
+  Map<String, String> listPeerConfigs() throws SQLException;
+  void deletePeerConfig(String peer) throws SQLException;
+
+  // ── FIDO: WebAuthn user ID and registration code of a person (PendingUserDao) ──
+
+  /** All persons sorted by name, also those without a code and the archived ones. */
+  List<PendingUserDao.PendingUser> findPendingUsers() throws SQLException;
+  PendingUserDao.PendingUser findPendingUserById(int userId) throws SQLException;
+  PendingUserDao.PendingUser findPendingUserByEmail(String email) throws SQLException;
+
+  /**
+   * Sets a new, unused code. webAuthnUserId is only used for the first code of a person and stays the same afterwards.
+   * Returns false for a person without an email or an archived one.
+   */
+  boolean setRegToken(int userId, String webAuthnUserId, String token) throws SQLException;
+  void deleteRegToken(int userId) throws SQLException;
+
+  /** True if the code is unused and the person is not archived. */
+  boolean isValidRegToken(String email, String token) throws SQLException;
+  void markRegTokenUsed(String email) throws SQLException;
+
+  // ── FIDO: registered keys (CredentialDao) ─────────────────────────────────
+
+  void addCredential(String webAuthnUserId, String displayName, String domain, String credentialId, String credentialRecord,
+                     String publicKey, long signCounter, String authenticator) throws SQLException;
+  List<CredentialDao.CredentialSummary> findCredentials(String webAuthnUserId) throws SQLException;
+
+  /** For the login: null if the key belongs to an archived person. */
+  CredentialDao.StoredCredential findCredential(String credentialId) throws SQLException;
+
+  /** For the login session: null if the person is archived. */
+  CredentialDao.UserInfo findUserInfo(String webAuthnUserId) throws SQLException;
+  void updateSignatureCounter(String credentialId, long counter) throws SQLException;
+  void updateCredentialName(int id, String displayName) throws SQLException;
+  void deleteCredential(int id) throws SQLException;
+
+  // ── FIDO: login sessions (SessionDao) ─────────────────────────────────────
+
+  void addSession(String sessionId, String webAuthnUserId) throws SQLException;
+  String findSessionUserId(String sessionId) throws SQLException;
+  void deleteSession(String sessionId) throws SQLException;
+}

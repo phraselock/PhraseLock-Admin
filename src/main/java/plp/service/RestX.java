@@ -1,5 +1,7 @@
 package plp.service;
 
+import io.javalin.http.ContentType;
+
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.SSLParameters;
 import javax.net.ssl.TrustManager;
@@ -59,7 +61,7 @@ public class RestX
   {
     HttpRequest.Builder builder = HttpRequest.newBuilder()
       .uri(URI.create(url))
-      .header("Content-Type", "application/json")
+      .header("Content-Type", ContentType.JSON)
       .POST(jsonBody == null || jsonBody.isBlank()
         ? HttpRequest.BodyPublishers.noBody()
         : HttpRequest.BodyPublishers.ofString(jsonBody));

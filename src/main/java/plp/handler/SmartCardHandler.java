@@ -2,6 +2,10 @@ package plp.handler;
 
 import com.ipoxo.plcore.lib.Log;
 import io.javalin.config.JavalinConfig;
+import io.javalin.http.ContentType;
+import io.javalin.http.HttpStatus;
+import plp.config.ConfigKeys;
+import plp.config.Paths;
 import plp.crypto.SmartCardCert;
 import plp.lib.ConfigPathResolver;
 import plp.lib.SmartCardCertStore;
@@ -9,6 +13,8 @@ import plp.lib.SmartCardConfig;
 import plp.lib.SmartCardTokenStore;
 import plp.lib.SmartCardUserStore;
 import plp.lib.UserStore;
+import plp.ui.ErrorCode;
+import plp.ui.Page;
 import plp.ui.SmartCardPage;
 
 
@@ -29,7 +35,9 @@ import java.util.Properties;
 
 public class SmartCardHandler
 {
-  private static final String PAGE = "/admin/smartcard-user";
+  private static final String CERT_NOT_AVAILABLE = "certificate not found, revoked or no stored key";
+
+  private static final String PAGE = Paths.SMARTCARD;
 
   public void registerRoutes(JavalinConfig config)
   {
@@ -37,36 +45,36 @@ public class SmartCardHandler
 
     config.routes.get(PAGE, ctx ->
     {
-      SmartCardUserStore.User selected = SmartCardUserStore.getInstance().findById(UserHandler.intParam(ctx.queryParam("select")));
+      SmartCardUserStore.User selected = SmartCardUserStore.getInstance().findById(UserHandler.intParam(ctx.queryParam(Paths.PARAM_SELECT)));
       List<SmartCardCertStore.Cert> certs = selected != null
         ? SmartCardCertStore.getInstance().findByUsername(selected.username()) : List.of();
 
-      ctx.contentType("text/html; charset=UTF-8");
+      ctx.contentType(Page.CONTENT_TYPE);
       ctx.result(SmartCardPage.render(SmartCardUserStore.getInstance().findAll(), selected, loadDefaultDomain(), certs,
-        SmartCardConfig.tokenTtlMinutes(), UserStore.getInstance().findAll(), ctx.queryParam("error")));
+        SmartCardConfig.tokenTtlMinutes(), UserStore.getInstance().findAll(), ctx.queryParam(Paths.PARAM_ERROR)));
     });
 
     // ── Save ──────────────────────────────────────────────────────────────────
 
-    config.routes.post(PAGE + "/save", ctx ->
+    config.routes.post(Paths.SMARTCARD_SAVE, ctx ->
     {
       int    id       = UserHandler.intParam(ctx.formParam("id"));
       String name     = ctx.formParam("name");
       String username = ctx.formParam("username");
       String email    = ctx.formParam("email");
       String domain   = ctx.formParam("domain");
-      if (name == null || name.isBlank())         { UserHandler.redirect(ctx, PAGE, id, "name-missing"); return; }
-      if (username == null || username.isBlank()) { UserHandler.redirect(ctx, PAGE, id, "username-missing"); return; }
+      if (name == null || name.isBlank())         { UserHandler.redirect(ctx, PAGE, id, ErrorCode.NAME_MISSING); return; }
+      if (username == null || username.isBlank()) { UserHandler.redirect(ctx, PAGE, id, ErrorCode.USERNAME_MISSING); return; }
       username = username.trim();
 
       SmartCardUserStore.User entry = SmartCardUserStore.getInstance().findById(id);
       SmartCardUserStore.User other = SmartCardUserStore.getInstance().findByUsername(username);
-      if (other != null && other.id() != id) { UserHandler.redirect(ctx, PAGE, id, "username-taken"); return; }
+      if (other != null && other.id() != id) { UserHandler.redirect(ctx, PAGE, id, ErrorCode.USERNAME_TAKEN); return; }
       // the certificates are stored by username
       if (entry != null && !entry.username().equals(username)
         && !SmartCardCertStore.getInstance().findByUsername(entry.username()).isEmpty())
       {
-        UserHandler.redirect(ctx, PAGE, id, "username-fixed");
+        UserHandler.redirect(ctx, PAGE, id, ErrorCode.USERNAME_FIXED);
         return;
       }
 
@@ -74,19 +82,19 @@ public class SmartCardHandler
         email  != null ? email.trim()  : "",
         domain != null ? domain.trim() : "");
       Log.i("[SmartCardHandler] User " + (saved > 0 ? "saved: " : "NOT saved: ") + username);
-      UserHandler.redirect(ctx, PAGE, saved > 0 ? saved : id, saved > 0 ? null : "save");
+      UserHandler.redirect(ctx, PAGE, saved > 0 ? saved : id, saved > 0 ? null : ErrorCode.FAILED);
     });
 
     // ── QR code + JSON for an issued certificate (creates a new token, replacing the user's earlier one) ───────────────
 
-    config.routes.get("/admin/smartcard-user/qr.json", ctx ->
+    config.routes.get(Paths.SMARTCARD_QR, ctx ->
     {
       try
       {
         SmartCardCertStore.Cert cert = SmartCardCertStore.getInstance().findBySerial(ctx.queryParam("serial"));
         if (cert == null || !cert.deliverable() || !SmartCardCertStore.ACTIVE.equals(cert.status()))
         {
-          ctx.status(404).result("certificate not found, revoked or no stored key");
+          ctx.status(HttpStatus.NOT_FOUND).result(CERT_NOT_AVAILABLE);
           return;
         }
         int ttl = SmartCardConfig.tokenTtlMinutes();
@@ -94,7 +102,7 @@ public class SmartCardHandler
         if (ttlParam != null && !ttlParam.isBlank()) ttl = Math.max(1, Integer.parseInt(ttlParam.trim()));
 
         String token = SmartCardTokenStore.getInstance().create(cert.username(), cert.serialHex(), ttl);
-        if (token == null) { ctx.status(500).result("token creation failed"); return; }
+        if (token == null) { ctx.status(HttpStatus.INTERNAL_SERVER_ERROR).result("token creation failed"); return; }
 
         JSONObject sc = new JSONObject();
         sc.put("token", token);
@@ -105,7 +113,7 @@ public class SmartCardHandler
 
         Map<EncodeHintType, Object> hints = new HashMap<>();
         hints.put(EncodeHintType.CHARACTER_SET, "UTF-8");
-        var matrix = new QRCodeWriter().encode(root.toString(), BarcodeFormat.QR_CODE, 300, 300, hints);
+        var matrix = new QRCodeWriter().encode(root.toString(), BarcodeFormat.QR_CODE, Page.QR_SIZE, Page.QR_SIZE, hints);
         ByteArrayOutputStream baos = new ByteArrayOutputStream();
         MatrixToImageWriter.writeToStream(matrix, "PNG", baos);
 
@@ -113,20 +121,20 @@ public class SmartCardHandler
         JSONObject out = new JSONObject();
         out.put("payload", root);
         out.put("png", java.util.Base64.getEncoder().encodeToString(baos.toByteArray()));
-        ctx.contentType("application/json");
+        ctx.contentType(ContentType.JSON);
         ctx.header("Cache-Control", "no-store");
         ctx.result(out.toString());
       }
       catch (Exception e)
       {
         Log.e("[SmartCardHandler] qr.json: " + e.getMessage());
-        ctx.status(500).result(String.valueOf(e.getMessage()));
+        ctx.status(HttpStatus.INTERNAL_SERVER_ERROR).result(String.valueOf(e.getMessage()));
       }
     });
 
     // ── Issue a new certificate (explicit action; delivered later via QR code) ──
 
-    config.routes.post("/admin/smartcard-user/cert/issue", ctx ->
+    config.routes.post(Paths.SMARTCARD_CERT_ISSUE, ctx ->
     {
       String userId = ctx.formParam("user");
       try
@@ -143,7 +151,7 @@ public class SmartCardHandler
 
     // ── PKCS#12 download (password chosen by the admin, nothing is stored) ────
 
-    config.routes.post("/admin/smartcard-user/cert/p12", ctx ->
+    config.routes.post(Paths.SMARTCARD_CERT_P12, ctx ->
     {
       try
       {
@@ -152,7 +160,7 @@ public class SmartCardHandler
         SmartCardCertStore.KeyCert kc = cert != null ? SmartCardCertStore.getInstance().getKeyCert(cert.serialHex()) : null;
         if (password == null || password.isEmpty() || kc == null || !SmartCardCertStore.ACTIVE.equals(cert.status()))
         {
-          ctx.status(404).result("certificate not found, revoked or no stored key");
+          ctx.status(HttpStatus.NOT_FOUND).result(CERT_NOT_AVAILABLE);
           return;
         }
         byte[] p12 = SmartCardCert.load().buildPkcs12(kc.keyPem(), kc.certPem(), password);
@@ -165,15 +173,15 @@ public class SmartCardHandler
       catch (Exception e)
       {
         Log.e("[SmartCardHandler] p12: " + e.getMessage());
-        ctx.status(500).result(String.valueOf(e.getMessage()));
+        ctx.status(HttpStatus.INTERNAL_SERVER_ERROR).result(String.valueOf(e.getMessage()));
       }
     });
 
     // ── Revoke / reinstate a certificate ──────────────────────────────────────
 
-    config.routes.post("/admin/smartcard-user/cert/revoke",    ctx -> setRevoked(ctx, true));
-    config.routes.post("/admin/smartcard-user/cert/reinstate", ctx -> setRevoked(ctx, false));
-    config.routes.post("/admin/smartcard-user/cert/delete",    ctx -> deleteRevokedCert(ctx));
+    config.routes.post(Paths.SMARTCARD_CERT_REVOKE,    ctx -> setRevoked(ctx, true));
+    config.routes.post(Paths.SMARTCARD_CERT_REINSTATE, ctx -> setRevoked(ctx, false));
+    config.routes.post(Paths.SMARTCARD_CERT_DELETE,    ctx -> deleteRevokedCert(ctx));
 
     // CRL on startup, so the file exists before the first change
     try { SmartCardCert.load().writeCrl(); }
@@ -181,19 +189,14 @@ public class SmartCardHandler
 
     // ── Delete ────────────────────────────────────────────────────────────────
 
-    config.routes.post("/admin/smartcard-user/delete", ctx ->
+    config.routes.post(Paths.SMARTCARD_DELETE, ctx ->
     {
-      String idParam = ctx.formParam("id");
-      if (idParam != null)
-      {
-        try
-        {
-          SmartCardUserStore.getInstance().deleteById(Integer.parseInt(idParam));
-          Log.i("[SmartCardHandler] User deleted: id=" + idParam);
-        }
-        catch (NumberFormatException ignored) {}
-      }
-      UserHandler.redirect(ctx, PAGE, 0, null);
+      int id = UserHandler.intParam(ctx.formParam("id"));
+      SmartCardUserStore.User entry = SmartCardUserStore.getInstance().findById(id);
+      boolean ok = SmartCardUserStore.getInstance().deleteById(id);
+      Log.i("[SmartCardHandler] User " + (ok ? "deleted" : "NOT deleted") + ": id=" + id);
+      boolean certs = !ok && entry != null && !SmartCardCertStore.getInstance().findByUsername(entry.username()).isEmpty();
+      UserHandler.redirect(ctx, PAGE, ok ? 0 : id, ok ? null : certs ? ErrorCode.HAS_CERTS : ErrorCode.FAILED);
     });
   }
 
@@ -237,20 +240,20 @@ public class SmartCardHandler
   private static String loadDefaultDomain()
   {
     Properties p = new Properties();
-    try (InputStream in = SmartCardHandler.class.getResourceAsStream("/smartcard.properties"))
+    try (InputStream in = SmartCardHandler.class.getResourceAsStream("/" + ConfigKeys.SMARTCARD_PROPERTIES))
     {
       if (in != null) p.load(in);
     }
     catch (Exception ignored) {}
     try
     {
-      Path ext = ConfigPathResolver.resolve("smartcard.properties", SmartCardHandler.class);
+      Path ext = ConfigPathResolver.resolve(ConfigKeys.SMARTCARD_PROPERTIES, SmartCardHandler.class);
       if (Files.exists(ext))
       {
         try (InputStream in = Files.newInputStream(ext)) { p.load(in); }
       }
     }
     catch (Exception ignored) {}
-    return p.getProperty("card.domain", "").trim();
+    return p.getProperty(ConfigKeys.CARD_DOMAIN, "").trim();
   }
 }

@@ -1,0 +1,110 @@
+-- Tables of plp-admin for SQLite (DBSqlite), version 1.
+-- A new database is created from this file. If something changes here, raise CURRENT_DB_VERSION in DBSqlite and add the
+-- step from the previous version to DBSqlite.migrate(), so that existing databases get the same change.
+-- Statements are separated by a line that contains only a semicolon.
+
+-- The persons. archived_at is set: the person and everything that belongs to it is hidden and cannot sign in with FIDO.
+CREATE TABLE users (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  name        TEXT NOT NULL,
+  email       TEXT UNIQUE COLLATE NOCASE,
+  created_at  TEXT NOT NULL,
+  updated_at  TEXT NOT NULL,
+  archived_at TEXT
+)
+;
+-- SmartCards
+CREATE TABLE smartcard_users (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  name       TEXT NOT NULL,
+  username   TEXT NOT NULL UNIQUE,
+  email      TEXT NOT NULL,
+  domain     TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  user_id    INTEGER REFERENCES users (id) ON DELETE RESTRICT
+)
+;
+-- Certificates of the SmartCards with their private keys. The CRL is derived from the rows with status 'revoked'.
+CREATE TABLE smartcard_certs (
+  serial_hex   TEXT PRIMARY KEY,
+  smartcard_id INTEGER NOT NULL REFERENCES smartcard_users (id) ON DELETE RESTRICT,
+  upn          TEXT NOT NULL,
+  issued_at    TEXT NOT NULL,
+  not_after    TEXT NOT NULL,
+  status       TEXT NOT NULL DEFAULT 'active',
+  revoked_at   TEXT,
+  key_pem      TEXT,
+  cert_pem     TEXT,
+  guid         TEXT
+)
+;
+CREATE INDEX smartcard_certs_idx01 ON smartcard_certs (smartcard_id)
+;
+-- Tokens of the SmartCard QR codes (times in milliseconds)
+CREATE TABLE smartcard_tokens (
+  token      TEXT PRIMARY KEY,
+  serial_hex TEXT NOT NULL REFERENCES smartcard_certs (serial_hex) ON DELETE CASCADE,
+  created_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL,
+  used_at    INTEGER
+)
+;
+-- KeePass users
+CREATE TABLE keepass_users (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  name       TEXT NOT NULL,
+  email      TEXT NOT NULL UNIQUE,
+  qr_label   TEXT NOT NULL DEFAULT '',
+  tags       TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  user_id    INTEGER REFERENCES users (id) ON DELETE RESTRICT
+)
+;
+-- Public keys of the phones for the KeePass sync (peer.config.store=sqlite)
+CREATE TABLE peer_config (
+  peer   TEXT PRIMARY KEY,
+  config TEXT NOT NULL
+)
+;
+-- FIDO: fixed WebAuthn user ID (hex) and registration code of a person.
+-- Goes with the person, unless there are keys: these refer to it with RESTRICT.
+CREATE TABLE pending_users (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  person_id  INTEGER NOT NULL UNIQUE REFERENCES users (id) ON DELETE CASCADE,
+  user_id    TEXT NOT NULL UNIQUE,
+  reg_token  TEXT NOT NULL,
+  created_at INTEGER DEFAULT (unixepoch()),
+  used       INTEGER DEFAULT 0
+)
+;
+-- FIDO: registered keys
+CREATE TABLE credentials (
+  id                INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id           TEXT NOT NULL REFERENCES pending_users (user_id) ON DELETE RESTRICT,
+  display_name      TEXT DEFAULT NULL,
+  domain            TEXT DEFAULT NULL,
+  credential_id     TEXT NOT NULL UNIQUE,
+  credential_Record TEXT DEFAULT NULL,
+  public_key        TEXT DEFAULT NULL,
+  signature_counter INTEGER DEFAULT 0,
+  discoverable      INTEGER DEFAULT 0,
+  created_at        INTEGER DEFAULT (unixepoch()),
+  authenticator     TEXT DEFAULT NULL
+)
+;
+CREATE INDEX credentials_idx01 ON credentials (user_id)
+;
+-- FIDO: login sessions
+CREATE TABLE sessions (
+  id         TEXT PRIMARY KEY,
+  user_id    TEXT NOT NULL REFERENCES pending_users (user_id) ON DELETE CASCADE,
+  created_at INTEGER DEFAULT (unixepoch())
+)
+;
+-- Earlier databases that have been taken over into this one: 'plp-admin', 'plp-fido2'
+CREATE TABLE imported (
+  program     TEXT PRIMARY KEY,
+  imported_at TEXT NOT NULL
+)

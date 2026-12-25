@@ -1,6 +1,8 @@
 package plp.lib;
 
 import com.ipoxo.plcore.lib.Log;
+import plp.config.ConfigKeys;
+import plp.config.PeerStoreType;
 
 import java.io.InputStream;
 import java.nio.file.Files;
@@ -30,26 +32,22 @@ public class PeerConfigStoreFactory
       Properties props = new Properties();
 
       // 1. Bundled defaults
-      try (InputStream in = PeerConfigStoreFactory.class.getResourceAsStream("/application.properties"))
+      try (InputStream in = PeerConfigStoreFactory.class.getResourceAsStream("/" + ConfigKeys.APPLICATION_PROPERTIES))
       {
         if (in != null) props.load(in);
       }
 
       // 2. External file overrides (same location as application.properties next to JAR)
-      Path external = ConfigPathResolver.resolve("application.properties", PeerConfigStoreFactory.class);
+      Path external = ConfigPathResolver.resolve(ConfigKeys.APPLICATION_PROPERTIES, PeerConfigStoreFactory.class);
       if (Files.exists(external))
       {
         try (InputStream in = Files.newInputStream(external)) { props.load(in); }
       }
 
-      String type = props.getProperty("peer.config.store", "redis");
+      String type = props.getProperty(ConfigKeys.PEER_CONFIG_STORE, PeerStoreType.SQLITE.value);
       Log.i("[PeerConfigStore] Store type: " + type);
 
-      return switch (type.toLowerCase())
-      {
-        case "sqlite" -> new SqlitePeerConfigStore();
-        default       -> new RedisPeerConfigStore();
-      };
+      return PeerStoreType.of(type) == PeerStoreType.SQLITE ? new SqlitePeerConfigStore() : new RedisPeerConfigStore();
     }
     catch (Exception e)
     {

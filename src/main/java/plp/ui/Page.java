@@ -2,6 +2,7 @@ package plp.ui;
 
 import j2html.tags.ContainerTag;
 import j2html.tags.DomContent;
+import plp.config.Paths;
 import plp.lib.UserStore;
 
 import java.util.List;
@@ -11,6 +12,10 @@ import static j2html.TagCreator.*;
 /** Frame of all admin pages and the building blocks they share. The style is in resources/public/css/plp-admin.css. */
 public class Page
 {
+  public static final String CONTENT_TYPE = "text/html; charset=UTF-8";
+  /** Width and height of the QR code image in pixels. */
+  public static final int    QR_SIZE      = 300;
+
   /** js: script at the end of the page, may be empty. */
   public static String render(String title, String currentPath, DomContent explain, String js, DomContent... content)
   {
@@ -19,7 +24,7 @@ public class Page
         meta().withCharset("utf-8"),
         meta().withName("viewport").withContent("width=device-width, initial-scale=1"),
         title(title + " — plp-admin"),
-        link().withRel("stylesheet").withHref("/admin/css/plp-admin.css")
+        link().withRel("stylesheet").withHref(Paths.CSS + "/plp-admin.css")
       ),
       body(
         div().withClass("frame").with(
@@ -90,13 +95,20 @@ public class Page
     return users.stream().filter(u -> u.id() == userId).map(UserStore.User::name).findFirst().orElse(null);
   }
 
+  /** True if the entry belongs to an archived person; the lists hide it then. */
+  static boolean isArchived(List<UserStore.User> users, Integer userId)
+  {
+    return userId != null && users.stream().anyMatch(u -> u.id() == userId && u.archived());
+  }
+
   /** Line "User: name" with a link to the person, for the form of a SmartCard or KeePass entry. */
   static DomContent userLink(List<UserStore.User> users, Integer userId)
   {
     String name = userName(users, userId);
     return name == null
       ? text("\u00a0· Not assigned to a user")
-      : span(text("\u00a0· User:\u00a0"), a(name).withHref("/admin/user?select=" + userId).withClass("link"));
+      : span(text("\u00a0· User:\u00a0"), a(name).withHref(Paths.select(Paths.USER, userId)).withClass("link"),
+          text(isArchived(users, userId) ? " (archived)" : ""));
   }
 
   /** Button "Create user" for an entry that is not assigned; its form is createUserForm, outside of the entry's form. */
@@ -108,7 +120,7 @@ public class Page
 
   static DomContent createUserForm(String type, int id)
   {
-    return form().withId("user-create").withMethod("post").withAction("/admin/user/create").with(
+    return form().withId("user-create").withMethod("post").withAction(Paths.USER_CREATE).with(
       input().withType("hidden").withName("type").withValue(type),
       input().withType("hidden").withName("id").withValue(String.valueOf(id)));
   }
@@ -137,22 +149,10 @@ public class Page
     "document.addEventListener('keydown',function(e){if(e.key==='Escape')closeQR();});\n";
 
   /** Message for the parameter error of a redirect. */
-  static DomContent errorNote(String error)
+  static DomContent errorNote(ErrorCode error)
   {
     if (error == null) return text("");
-    String message = switch (error)
-    {
-      case "name-missing"     -> "Not saved: a name is required.";
-      case "email-missing"    -> "Not saved: an email is required.";
-      case "email-taken"      -> "Not saved: this email is already used by another entry.";
-      case "username-missing" -> "Not saved: a username is required.";
-      case "username-taken"   -> "Not saved: this username is already used by another SmartCard.";
-      case "username-fixed"   -> "Not saved: there are certificates for the current username.";
-      case "user-exists"      -> "No user created: there is already a user with this email. Assign the entry on the page Users.";
-      case "assigned"         -> "Not assigned: the entry already belongs to another user.";
-      default                 -> "Not saved. See the log of plp-admin.";
-    };
-    return div(Icon.of("warning"), div(message)).withClass("note warn");
+    return div(Icon.of("warning"), div(error.message)).withClass("note warn");
   }
 
   /** Escapes a value for a string literal in JavaScript. */

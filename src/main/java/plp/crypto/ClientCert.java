@@ -54,6 +54,10 @@ public class ClientCert implements IClientCertIssuer
   private static final String EKU_OID_C = "1.3.6.1.4.1.59269.100.12";
   private static final String EKU_OID_D = "1.3.6.1.4.1.59269.100.13";
 
+  private static final String CN_C = "com.phraselock.cc.c";
+  private static final String CN_D = "com.phraselock.cc.d";
+  private static final int SERIAL_BYTES = 32;
+
   private static final Duration PUBKEY_CERT_VALIDITY = Duration.ofDays(3650); // 10 years
   private static final Duration ECC_CERT_VALIDITY = Duration.ofDays(7300);    // 20 years
 
@@ -104,7 +108,7 @@ public class ClientCert implements IClientCertIssuer
   @Override
   public String issuePkcs12(String password, String port, String defaultMode) throws Exception
   {
-    String cn = defaultMode.equals("0") ? "com.phraselock.cc.c" : "com.phraselock.cc.d";
+    String cn = defaultMode.equals("0") ? CN_C : CN_D;
     String ekuOid = defaultMode.equals("0") ? EKU_OID_C : EKU_OID_D;
     return issuePkcs12Internal(password, port, cn, List.of(ekuOid));
   }
@@ -119,9 +123,9 @@ public class ClientCert implements IClientCertIssuer
   {
     if (defaultMode.equals("0"))
     {
-      return issuePkcs12Internal(password, port, "com.phraselock.cc.c", List.of(EKU_OID_C));
+      return issuePkcs12Internal(password, port, CN_C, List.of(EKU_OID_C));
     }
-    return issuePkcs12Internal(password, port, "com.phraselock.cc.d", List.of(ekuOid));
+    return issuePkcs12Internal(password, port, CN_D, List.of(ekuOid));
   }
 
   private String issuePkcs12Internal(String password, String port, String cn, List<String> ekuOids) throws Exception
@@ -234,7 +238,7 @@ public class ClientCert implements IClientCertIssuer
    */
   private static String randomSerialHex()
   {
-    byte[] bytes = new byte[32];
+    byte[] bytes = new byte[SERIAL_BYTES];
     new SecureRandom().nextBytes(bytes);
     return HexFormat.of().formatHex(bytes);
   }

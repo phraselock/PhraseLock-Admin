@@ -1,6 +1,7 @@
 package plp.ui;
 
 import org.json.JSONObject;
+import plp.config.Paths;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -12,9 +13,12 @@ import static j2html.TagCreator.*;
 /** Devices (phones) known to the sync services, with their stored public key. */
 public class KeePassDevicePage
 {
+  /** Digits of a public key shown in the list. */
+  private static final int KEY_SHOWN = 16;
+
   public static String render(Map<String, Set<String>> peers)
   {
-    return Page.render("KeePass Devices", "/admin/keepass-device",
+    return Page.render("KeePass Devices", Paths.KEEPASS_DEVICE,
       text("Public keys of the phones that synchronized with this service. " +
         "A phone signs every sync request with its device key; if the key stored here is outdated " +
         "(e.g. after reinstalling the app), the request is ignored. Delete the entry, " +
@@ -38,7 +42,7 @@ public class KeePassDevicePage
               .with(Page.rowStart("device-mobile", entry.getKey(),
                 each(keysOf(entry.getValue()), key -> span("Public key (x) " + key).withClass("mono"))))
               .with(
-                form().withMethod("post").withAction("/admin/keepass-device/delete").with(
+                form().withMethod("post").withAction(Paths.KEEPASS_DEVICE_DELETE).with(
                   input().withType("hidden").withName("peer").withValue(entry.getKey()),
                   button("Delete").withType("submit").withClass("button small danger")
                     .attr("onclick", "return confirm('Delete the key of device " + Page.esc(entry.getKey()) + "?')")
@@ -61,7 +65,7 @@ public class KeePassDevicePage
       try
       {
         String x = new JSONObject(config).optString("publ_x", "");
-        keys.add(x.length() > 16 ? x.substring(0, 16) + "…" : x);
+        keys.add(x.length() > KEY_SHOWN ? x.substring(0, KEY_SHOWN) + "…" : x);
       }
       catch (Exception e)
       {

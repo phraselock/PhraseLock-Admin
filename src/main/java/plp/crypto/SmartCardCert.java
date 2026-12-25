@@ -14,6 +14,7 @@ import org.bouncycastle.cert.X509v2CRLBuilder;
 import org.bouncycastle.cert.jcajce.JcaX509v2CRLBuilder;
 import org.bouncycastle.openssl.jcajce.JcaPEMWriter;
 import org.bouncycastle.openssl.jcajce.JcaPKCS8Generator;
+import plp.config.ConfigKeys;
 import plp.lib.ConfigPathResolver;
 import plp.lib.SmartCardCertStore;
 
@@ -52,6 +53,8 @@ public class SmartCardCert
   private static final String  UPN_OID      = "1.3.6.1.4.1.311.20.2.3";
   private static final String  SC_LOGON_OID = "1.3.6.1.4.1.311.20.2.2";
   private static final Duration VALIDITY    = Duration.ofDays(365 * 2);
+  private static final Duration CRL_VALIDITY = Duration.ofDays(3650);   // 10 years
+  private static final int      SERIAL_BYTES = 16;
 
   static { Security.addProvider(new BouncyCastleProvider()); }
 
@@ -70,14 +73,14 @@ public class SmartCardCert
   public static SmartCardCert load()
   {
     Properties p = new Properties();
-    try (InputStream in = SmartCardCert.class.getResourceAsStream("/smartcard.properties"))
+    try (InputStream in = SmartCardCert.class.getResourceAsStream("/" + ConfigKeys.SMARTCARD_PROPERTIES))
     {
       if (in != null) p.load(in);
     }
     catch (Exception ignored) {}
     try
     {
-      Path ext = ConfigPathResolver.resolve("smartcard.properties", SmartCardCert.class);
+      Path ext = ConfigPathResolver.resolve(ConfigKeys.SMARTCARD_PROPERTIES, SmartCardCert.class);
       if (Files.exists(ext))
       {
         try (InputStream in = Files.newInputStream(ext)) { p.load(in); }
@@ -89,18 +92,18 @@ public class SmartCardCert
 
   private SmartCardCert(Properties props)
   {
-    String caCertStr = props.getProperty("ca.cert", "").trim();
+    String caCertStr = props.getProperty(ConfigKeys.CA_CERT, "").trim();
     caCertPath  = ConfigPathResolver.resolve(caCertStr, SmartCardCert.class);
-    String chainStr = props.getProperty("ca.chain", "").trim();
+    String chainStr = props.getProperty(ConfigKeys.CA_CHAIN, "").trim();
     caChainPath = chainStr.isEmpty() ? null : ConfigPathResolver.resolve(chainStr, SmartCardCert.class);
-    String caKeyStr = props.getProperty("ca.key", "").trim();
+    String caKeyStr = props.getProperty(ConfigKeys.CA_KEY, "").trim();
     if (caCertStr.isEmpty() || caKeyStr.isEmpty())
       throw new IllegalStateException("smartcard.properties: ca.cert and ca.key must both be set");
     caKeyPath   = ConfigPathResolver.resolve(caKeyStr, SmartCardCert.class);
-    certType    = props.getProperty("card.cert.type", "rsa").trim().toLowerCase();
-    certBits    = Integer.parseInt(props.getProperty("card.cert.bits", "2048").trim());
-    crlUrl      = props.getProperty("card.crl.url", "").trim();
-    crlFile     = props.getProperty("card.crl.file", "").trim();
+    certType    = props.getProperty(ConfigKeys.CARD_CERT_TYPE, ConfigKeys.DEFAULT_CARD_CERT_TYPE).trim().toLowerCase();
+    certBits    = Integer.parseInt(props.getProperty(ConfigKeys.CARD_CERT_BITS, ConfigKeys.DEFAULT_CARD_CERT_BITS).trim());
+    crlUrl      = props.getProperty(ConfigKeys.CARD_CRL_URL, "").trim();
+    crlFile     = props.getProperty(ConfigKeys.CARD_CRL_FILE, "").trim();
   }
 
   // ── Public API ────────────────────────────────────────────────────────────
@@ -197,7 +200,7 @@ public class SmartCardCert
     CaKeyStore ca  = CaKeyStore.load(caCertPath, caKeyPath);
     Instant    now = Instant.now();
     var builder = new JcaX509v2CRLBuilder(ca.certificate(), Date.from(now));
-    builder.setNextUpdate(Date.from(now.plus(Duration.ofDays(3650))));
+    builder.setNextUpdate(Date.from(now.plus(CRL_VALIDITY)));
     builder.addExtension(Extension.authorityKeyIdentifier, false,
       new JcaX509ExtensionUtils().createAuthorityKeyIdentifier(ca.certificate()));
     builder.addExtension(Extension.cRLNumber, false, new CRLNumber(BigInteger.valueOf(now.getEpochSecond())));
@@ -294,7 +297,7 @@ public class SmartCardCert
 
   private static String randomSerialHex()
   {
-    byte[] bytes = new byte[16];
+    byte[] bytes = new byte[SERIAL_BYTES];
     new SecureRandom().nextBytes(bytes);
     return HexFormat.of().formatHex(bytes);
   }

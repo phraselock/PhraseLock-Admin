@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>FIDO2 – Login</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      background: #EEF3F9;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .card {
+      background: #fff;
+      border-radius: 19px;
+      padding: 40px;
+      width: 100%;
+      max-width: 440px;
+      text-align: center;
+      position: relative;
+    }
+
+    .icon {
+      display: block;
+      max-height: 40px;
+      max-width: 40px;
+      object-fit: contain;
+      margin: 0 auto 16px auto;
+    }
+
+    h1 {
+      font-size: 1.4rem;
+      color: #000;
+      margin-bottom: 6px;
+    }
+
+    .subtitle {
+      font-size: 0.85rem;
+      color: #6E6E73;
+      margin-bottom: 32px;
+    }
+
+    button {
+      width: 100%;
+      padding: 14px;
+      background: #004080;
+      color: #fff;
+      border: none;
+      border-radius: 12px;
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.2s;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+    }
+
+    button:hover  { background: #0A5299; }
+    button:active { background: #00305F; }
+    button:disabled { background: #aaa; cursor: default; }
+
+    .status {
+      margin-top: 20px;
+      padding: 12px;
+      border-radius: 8px;
+      font-size: 0.9rem;
+      display: none;
+      text-align: left;
+    }
+
+    .status.success { background: #e6f9ee; color: #2E7D32; border: 1px solid #b7eacf; display: block; }
+    .status.error   { background: #FCEBEA; color: #C62828; border: 1px solid #f5c6c6; display: block; }
+    .status.info    { background: #E6F0FA; color: #004080; border: 1px solid #CCE4FF; display: block; }
+
+    .footer {
+      margin-top: 24px;
+      font-size: 0.8rem;
+      color: #6E6E73;
+    }
+
+    .footer a { color: #004080; text-decoration: none; }
+
+    .logo {
+      position: absolute;
+      top: 16px;
+      right: 16px;
+      max-height: 48px;
+      max-width: 160px;
+      object-fit: contain;
+      border-radius: 8px;
+    }
+
+    .copyright {
+      margin: 16px auto 40px auto;
+      text-align: center;
+      font-size: 11px;
+      color: #6E6E73;
+    }
+  </style>
+</head>
+<body>
+<div class="card">
+  <img src="img/logo.png" alt="Logo" class="logo">
+  <img src="img/passkey.png" alt="Passkey" class="icon">
+  <h1>Sign in with your passkey</h1>
+  <p class="subtitle">No password needed. Your device authenticates you.</p>
+
+  <button id="btn" onclick="doLogin()">
+    <span>Sign in</span>
+  </button>
+
+  <div id="status" class="status"></div>
+
+  <p class="footer">No passkey yet? <a href="register.html">Register</a></p>
+</div>
+<p class="copyright">© 2026 iPoxo IT GmbH — All rights reserved</p>
+
+<script>
+  // ── Configuration ────────────────────────────────────────────────────────────
+  const API_BASE = '.';   // the pages are served by plp-admin itself
+  // ─────────────────────────────────────────────────────────────────────────────
+
+  function setStatus(msg, type) {
+    const el = document.getElementById('status');
+    el.textContent = msg;
+    el.className = 'status ' + type;
+  }
+
+  function base64urlToBytes(b64) {
+    b64 = b64.replace(/-/g, '+').replace(/_/g, '/');
+    const pad = b64.length % 4;
+    if (pad) b64 += '='.repeat(4 - pad);
+    const bin = atob(b64);
+    return Uint8Array.from(bin, c => c.charCodeAt(0));
+  }
+
+  async function doLogin() {
+    const btn = document.getElementById('btn');
+    btn.disabled = true;
+    setStatus('Contacting server…', 'info');
+
+    try {
+      const optRes = await fetch(API_BASE + '/login/options', {
+        method:  'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body:    JSON.stringify({})
+      });
+      if (!optRes.ok) throw new Error('Server error: ' + optRes.status);
+
+      const options = await optRes.json();
+      options.challenge = base64urlToBytes(options.challenge);
+
+      setStatus('Waiting for authenticator…', 'info');
+      const assertion = await navigator.credentials.get({
+        publicKey: {
+          challenge:        options.challenge,
+          rpId:             options.rpId,
+          timeout:          options.timeout,
+          userVerification: options.userVerification
+        }
+      });
+
+      const verifyRes = await fetch(API_BASE + '/login/verify', {
+        method:  'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body:    JSON.stringify(assertion)
+      });
+
+      const result = await verifyRes.json();
+      if (result.success) {
+        setStatus('✓ Login successful — redirecting…', 'success');
+        setTimeout(() => { window.location.href = 'dashboard.html'; }, 600);
+        return;
+      }
+      setStatus('✗ Login failed', 'error');
+
+    } catch (err) {
+      setStatus('✗ ' + err.message, 'error');
+    } finally {
+      btn.disabled = false;
+    }
+  }
+</script>
+</body>
+</html>

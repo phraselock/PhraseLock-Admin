@@ -3,7 +3,8 @@
 Combined API + admin UI service (replaces plp-backend and plp-custom). One process, port 7070.
 
 - `/api/mqtt/v1/validate/*` – device API (client certificates)
-- `/admin/*` – admin UI (KeePass, SmartCard, config)
+- `/admin/*` – admin UI (users, SmartCard, KeePass, FIDO, config)
+- `/webauthn/*` – FIDO2 login with passkeys (public)
 
 ---
 
@@ -26,6 +27,7 @@ You can run the installer again at any time, your previous answers are offered a
 | Allowed IPs | Who may call the service directly. | **Enter** (127.0.0.1, because nginx runs on the same host). Add the proxy's IP only if nginx runs elsewhere. |
 | Jetty max threads | Size of the thread pool. | **Enter** (10). |
 | Enable KeePass integration? | Serves credentials from a KeePass file. | **Yes** if you use KeePass, otherwise No. |
+| Enable the FIDO2 login? | Register and sign in with a passkey under `/webauthn/`. | **Yes** if you use it, otherwise No. |
 | Use Redis as peer config store? | Where per-peer settings are kept. | **No** (SQLite). Yes only if you run your own Redis. |
 | plp-core JWT | The license token of your installation. | **Paste it, or leave it empty.** Empty is fine for now: the certificate API refuses requests until you set `pl.core.jwt` later (see below). |
 | MQTT broker URL | Your mosquitto. | **Enter** (`ssl://localhost:8883`), or the address of your broker. |
@@ -56,12 +58,13 @@ Run it again to update: existing settings are offered as defaults, the admin tok
 
 | What | Where |
 |---|---|
-| JAR, config, databases, certs | `/opt/phraselock/admin` (owner `phraselock`; the service writes the SQLite databases and the CRL there) |
+| JAR, config, databases, certs | `/opt/phraselock/admin` (owner `phraselock`; the service writes the SQLite database and the CRL there) |
 | Service | `plp-admin` (user `phraselock`), log `/var/log/plp-admin.log` |
 | nginx | `/etc/nginx/phraselock.d/plp-admin.conf` (`/admin/` to the plp-admin port, client certificate required) |
+| nginx, FIDO2 login | `/etc/nginx/phraselock.d/plp-webauthn.conf` (`/webauthn/`, public) |
 | CA keys for issuing client certificates | symlinks in `certs/CA/service` to `/opt/phraselock/pki-scripts` (PhraseLock-Bridge) |
 | Summary of the installation | `/opt/phraselock/admin/admin-setup.txt` (root only) |
-| Public keys of the phones (KeePass sync) | `peer-config.db` (SQLite) or Redis; listed and deleted under `/admin/keepass-device` |
+| Public keys of the phones (KeePass sync) | the database or Redis (`peer.config.store`); listed and deleted under `/admin/keepass-device` |
 
 - **Replaces plp-backend and plp-custom.** They must not run at the same time (plp-custom uses the same port). If the
   installer finds them running or enabled it offers to stop and disable them (`systemctl stop` / `disable`).
@@ -87,29 +90,109 @@ restart the service with:
 
 ```bash
 sudo scripts/link-latest-jar.sh                         # /opt/phraselock/admin, plp-admin
-sudo scripts/link-latest-jar.sh /opt/phraselock/fido2   # works the same for plp-fido2
 ```
 
 To go back, delete or rename the newer JAR and run it again, or set the link yourself
 (`ln -sfn plp-admin-<version>.jar plp-admin.jar`).
 
+## Database
+
+All data is in one SQLite database, `phraselock.db` next to the JAR: users, SmartCards with certificates and private
+keys, KeePass users, public keys of the phones, FIDO keys and sessions. **It contains private keys**, only the service
+user may read it (the file is created with mode 600).
+
+- `db.file` in `application.properties` is the absolute path of the database; the installer enters it. Empty means
+  `phraselock.db` next to the JAR. The directory must exist and be
+  writable for the service user. To move the database, stop the service, move the file and change the path.
+- If the file cannot be used, the service does not start and writes the reason to the log. It never starts with
+  another, empty database instead.
+- **Earlier databases** are taken over once, at the first start: `users.db`, `smartcard-users.db`, `keepass-users.db`
+  and `peer-config.db`. The old files are only read and stay as a backup. **To go back to the earlier version, start the
+  old JAR again**; changes made in the meantime are not in the old files. Delete them when you no longer need the
+  backup: `smartcard-users.db` contains private keys.
+- Certificates of a SmartCard that was deleted in an earlier version are taken over too. The SmartCard appears again,
+  so that you can revoke them.
+- References are protected by the database itself (foreign keys): a user with entries and a SmartCard with
+  certificates cannot be deleted.
+
+### Structure, versions and other databases
+
+| File | Purpose |
+|---|---|
+| `plp/lib/DB.java` | Interface with every access to the database, without SQL |
+| `plp/lib/DBSqlite.java` | Implementation for SQLite: all SQL, version number, migration steps |
+| `resources/db/phraselock.sql` | The tables of a new SQLite database |
+| `plp/lib/DBFactory.java` | Selects the implementation (`db.type`) |
+| `plp/lib/DBImport.java` | Takes over the databases of earlier versions |
+
+`UserStore`, `SmartCardUserStore`, `SmartCardCertStore`, `SmartCardTokenStore`, `KeePassUserStore`,
+`SqlitePeerConfigStore`, `PendingUserDao`, `CredentialDao` and `SessionDao` only pass the calls on to `DB`.
+
+- **Change the tables:** edit `phraselock.sql`, raise `CURRENT_DB_VERSION` in `DBSqlite` and add the step from the
+  previous version to `migrate()`. At the start all missing steps run in one transaction. A database with a newer version
+  than the program is refused.
+- **Connect another database** (PostgreSQL, SQL Server, …): write a class that implements `DB`, for example
+  `DBPostgres`, add its JDBC driver to `build.gradle`, its name to the enum `DbType` and the class to `DBFactory`, and
+  select it with `db.type`.
+
+## FIDO2 login (passkeys)
+
+The FIDO2 server is part of plp-admin.
+
+| What | Where |
+|---|---|
+| Registration codes and keys | `/admin/fido`, also at the user on the page **Users** |
+| Pages for the users | `/webauthn/register.html`, `/webauthn/login.html`, `/webauthn/dashboard.html` |
+| Endpoints | `POST /webauthn/register/start`, `/register/finish`, `/login/options`, `/login/verify`, `/logout`, `GET /webauthn/session` |
+
+- **Register a key:** create the user with an email, **New code**, give the code to the user. It registers exactly one
+  key on `register.html`. **Delete code** withdraws an unused code. A user can have any number of keys.
+- Your own pages can use the same endpoints; `register.html` and `login.html` in
+  `src/main/resources/public/webauthn` show how.
+- A key belongs to the domain it was registered with. It stays valid as long as the domain does not change.
+- **nginx** (without the installer): `/webauthn/` is public, but must point to `/webauthn/` of plp-admin and never to
+  `/`, otherwise `/admin/` would be reachable without the client certificate.
+
+```nginx
+location /webauthn/ {
+    proxy_pass          http://localhost:7070/webauthn/;
+    proxy_set_header    Host              $host;
+    proxy_set_header    X-Real-IP         $remote_addr;
+    proxy_set_header    X-Forwarded-For   $proxy_add_x_forwarded_for;
+    proxy_set_header    X-Forwarded-Proto $scheme;
+}
+```
+
+- `webauthn.enabled=false` switches the endpoints and pages off, `webauthn.signcount.check` controls the check of the
+  sign counter.
+
 ## Users
 
-Three pages, each with its own list:
+Four pages, each with its own list:
 
-| Page | Database | What it is for |
+| Page | Table | What it is for |
 |---|---|---|
-| **Users** (`/admin/user`) | `users.db` | The persons (name, email) and what is assigned to them |
-| **SmartCards** (`/admin/smartcard-user`) | `smartcard-users.db` | Windows account, certificates, QR code, P12 |
-| **KeePass Users** (`/admin/keepass-user`) | `keepass-users.db` | Label, filter tags, QR code |
+| **Users** (`/admin/user`) | `users` | The persons (name, email) and what is assigned to them |
+| **SmartCards** (`/admin/smartcard-user`) | `smartcard_users` | Windows account, certificates, QR code, P12 |
+| **KeePass Users** (`/admin/keepass-user`) | `keepass_users` | Label, filter tags, QR code |
+| **FIDO Keys** (`/admin/fido`) | `pending_users`, `credentials` | Registration codes, registered keys |
 
+- **Archive user** hides a user and everything assigned. Nothing is deleted except an open registration code and the FIDO
+  login sessions. FIDO keys can no longer register or sign in. **SmartCard certificates stay valid until they are
+  revoked, and phones already set up for KeePass keep syncing.** **Show archived** lists archived users, **Restore**
+  brings them back. Their email stays reserved.
+- **Delete user** works only if nothing is assigned.
+- **Delete SmartCard** works only if there are no certificates for it: revoke and delete them first. A deleted
+  certificate also leaves the CRL and is accepted again until it expires, so archiving the user is usually better.
 - SmartCards and KeePass users work with or without an assigned person. The assignment (column `user_id`) is for the
   overview only; certificates, tags and phones are not affected by it.
 - Assign on the page **Users**: select the person, choose an entry, **Assign**. The selection offers the entries that
   belong to nobody. **Open** leads to the entry on its own page. A person can have several entries of each kind.
 - **Create user** (at an entry that belongs to nobody) creates the person with name and email of the entry and assigns
   the entry. If there is already a user with this email, nothing is created; assign the entry on the page **Users**.
-- **Unassign** and **Delete user** keep the SmartCard and KeePass entries, they only belong to nobody afterwards.
+- **Unassign** keeps the SmartCard or KeePass entry, it only belongs to nobody afterwards.
+- SmartCards and KeePass users of an archived user are hidden on their pages. Open them from the archived user
+  (**Show archived**, select the user, **Open**), for example to revoke a certificate.
 - The username of a SmartCard is fixed while there are certificates for it.
 
 ## SmartCard certificates
@@ -123,7 +206,7 @@ uses CA, certificates and CRL is described in [docs/smartcard-lab-samba.md](docs
 `/admin/smartcard-user`, select a SmartCard, section Certificates:
 
 1. **Issue new certificate…** (confirmation popup) creates key + certificate and stores both as PEM in
-   `smartcard-users.db`. Nothing else happens.
+   the database. Nothing else happens.
 2. **QR code** (per certificate row, QR valid for N minutes) creates an enrollment token for exactly that
    certificate and shows a popup with the JSON `{"smartcard":{"token":"…","upn":"…","guid":"…"}}` (the guid is created when the certificate is issued and stored with it) plus the QR code. Only one token
    per user exists: a new one replaces the older. By default a token is not consumed and only expires;
@@ -166,7 +249,7 @@ before the key was stored show "–". Revoked is revoked: no QR code, no P12, an
 - `card.key.delete.after.enrollment` – `true`: delete the card's private key from the database after delivery to the
   phone, so it exists only in the phone's keystore (a new phone then needs a new certificate); `false` (default): keep it
 
-The private key of each card is stored unencrypted in `smartcard-users.db` (unless
+The private key of each card is stored unencrypted in the database (unless
 `card.key.delete.after.enrollment=true` removes it after delivery), so protect that file
 (the server generates the key because the phone side is endpoint-agnostic and iOS cannot create RSA CSRs).
 

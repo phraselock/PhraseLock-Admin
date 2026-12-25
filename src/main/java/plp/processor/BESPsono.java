@@ -11,6 +11,7 @@ import com.ipoxo.plcore.lib.DDXMLElement;
 import com.ipoxo.plcore.lib.FCOEM;
 import com.ipoxo.plcore.lib.Log;
 import org.json.JSONObject;
+import plp.config.ConfigKeys;
 import plp.handler.MqttService;
 import plp.lib.ConfigPathResolver;
 import plp.lib.PeerConfigStoreFactory;
@@ -19,6 +20,7 @@ import plp.provider.PsonoProvider;
 import plp.provider.RestResponse;
 import plp.psono.PsonoConfig;
 import plp.psono.PsonoServerConfig;
+import io.javalin.http.HttpStatus;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -39,7 +41,9 @@ import java.util.*;
  */
 public class BESPsono extends BESCore
 {
-  final static String PROPERTIES = "psono.properties";
+  private static final int IV_BYTES = 16;
+
+  final static String PROPERTIES = ConfigKeys.PSONO_PROPERTIES;
 
   // ── Singleton ─────────────────────────────────────────────────────────────
 
@@ -73,7 +77,7 @@ public class BESPsono extends BESCore
   /** Returns the service UUID from psono.properties. */
   public String getServiceUuid()
   {
-    return config != null ? config.getProperty("service.uuid", "") : "";
+    return config != null ? config.getProperty(ConfigKeys.SERVICE_UUID, "") : "";
   }
 
   private BESPsono() {}
@@ -83,12 +87,12 @@ public class BESPsono extends BESCore
     config = loadConfig();
 
     // ── Build PsonoProvider from psono.properties ─────────────────────────
-    String serverUrl  = required(config, "psono.server.url");
-    String serverPubl = required(config, "psono.server.publ");
-    String serverSign = required(config, "psono.server.sign");
-    String apiKey     = required(config, "psono.api.key");
-    String apiPriv    = required(config, "psono.api.priv");
-    String apiSecr    = required(config, "psono.api.secr");
+    String serverUrl  = required(config, ConfigKeys.PSONO_SERVER_URL);
+    String serverPubl = required(config, ConfigKeys.PSONO_SERVER_PUBL);
+    String serverSign = required(config, ConfigKeys.PSONO_SERVER_SIGN);
+    String apiKey     = required(config, ConfigKeys.PSONO_API_KEY);
+    String apiPriv    = required(config, ConfigKeys.PSONO_API_PRIV);
+    String apiSecr    = required(config, ConfigKeys.PSONO_API_SECR);
 
     PsonoServerConfig serverConfig = PsonoServerConfig.builder()
       .serverUrl      (serverUrl)
@@ -106,7 +110,7 @@ public class BESPsono extends BESCore
     registerProvider(new PsonoProvider(psonoConfig));
 
     // ── Register topic once the connection is established ─────────────────
-    String serviceUuid = config.getProperty("service.uuid", "");
+    String serviceUuid = config.getProperty(ConfigKeys.SERVICE_UUID, "");
     if (!serviceUuid.isBlank())
     {
       String topicBase = PeerCom.pfxBES + serviceUuid;
@@ -262,10 +266,10 @@ public class BESPsono extends BESCore
           if(restResponse!=null)
           {
             Properties cfg = config;
-            String sUUID = cfg.getProperty("service.uuid",null);
-            String sd = MqttService.getInstance().getConfig().getProperty("bes.id.dpriv");
+            String sUUID = cfg.getProperty(ConfigKeys.SERVICE_UUID,null);
+            String sd = MqttService.getInstance().getConfig().getProperty(ConfigKeys.BES_ID_DPRIV);
 
-            byte[] iv = CTAP2EccJava.generateRandom(16);
+            byte[] iv = CTAP2EccJava.generateRandom(IV_BYTES);
             AESPlnk aes = new AESPlnk(FCOEM.hexStringToByteArray(sd),iv);
 
             Log.i("MQTT_FULL_SYNC_REQUEST_PSONO payload: " + (restResponse.body() == null ? 0 : restResponse.body().length()) + " chars");
@@ -350,7 +354,7 @@ public class BESPsono extends BESCore
   private RestResponse handleFetchAllCredentials() throws Exception
   {
     if (providers.isEmpty()) {
-      return RestResponse.error(503, "No credential providers registered");
+      return RestResponse.error(HttpStatus.SERVICE_UNAVAILABLE.getCode(), "No credential providers registered");
     }
     // First provider — TODO: provider selection via request parameter or bearer
     var result = providers.get(0).fetchAllCredentials();
@@ -361,11 +365,11 @@ public class BESPsono extends BESCore
   private RestResponse handleFetchCredentialById(String id) throws Exception
   {
     if (providers.isEmpty())
-      return RestResponse.error(503, "No credential providers registered");
+      return RestResponse.error(HttpStatus.SERVICE_UNAVAILABLE.getCode(), "No credential providers registered");
 
     var result = providers.get(0).fetchCredentialById(id);
     if (result == null)
-      return RestResponse.error(404, "Credential not found: " + id);
+      return RestResponse.error(HttpStatus.NOT_FOUND.getCode(), "Credential not found: " + id);
 
     ObjectMapper mapper = new ObjectMapper();
     return RestResponse.ok(mapper.writeValueAsString(List.of(result)));

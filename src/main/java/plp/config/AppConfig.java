@@ -29,7 +29,6 @@ import java.util.stream.Collectors;
 public class AppConfig
 {
   private static final String CONFIG_PARAM = "app.config";
-  private static final String PROPERTIES   = "application.properties";
 
   private static final Properties PROPS;
 
@@ -44,7 +43,7 @@ public class AppConfig
     Properties props = new Properties();
 
     // 1. Bundled defaults from JAR
-    try (InputStream in = AppConfig.class.getResourceAsStream("/" + PROPERTIES))
+    try (InputStream in = AppConfig.class.getResourceAsStream("/" + ConfigKeys.APPLICATION_PROPERTIES))
     {
       if (in != null)
       {
@@ -53,12 +52,12 @@ public class AppConfig
     }
     catch (IOException e)
     {
-      throw new RuntimeException("Failed to load " + PROPERTIES, e);
+      throw new RuntimeException("Failed to load " + ConfigKeys.APPLICATION_PROPERTIES, e);
     }
 
     // 2. External file overrides defaults
     String sysProp = System.getProperty(CONFIG_PARAM);
-    Path external = sysProp != null ? Path.of(sysProp) : Path.of(PROPERTIES);
+    Path external = sysProp != null ? Path.of(sysProp) : Path.of(ConfigKeys.APPLICATION_PROPERTIES);
 
     if (Files.exists(external))
     {
@@ -77,13 +76,13 @@ public class AppConfig
 
   public static int port()
   {
-    return Integer.parseInt(PROPS.getProperty("server.port", "7070"));
+    return Integer.parseInt(PROPS.getProperty(ConfigKeys.SERVER_PORT, ConfigKeys.DEFAULT_SERVER_PORT));
   }
 
   /** IP addresses allowed to call this service. Comma-separated. */
   public static Set<String> allowedIps()
   {
-    return Arrays.stream(PROPS.getProperty("server.allowedIps", "127.0.0.1,::1,[0:0:0:0:0:0:0:1]").split(","))
+    return Arrays.stream(PROPS.getProperty(ConfigKeys.SERVER_ALLOWED_IPS, ConfigKeys.DEFAULT_SERVER_ALLOWED_IPS).split(","))
       .map(String::trim)
       .filter(ip -> !ip.isEmpty())
       .collect(Collectors.toSet());
@@ -95,16 +94,16 @@ public class AppConfig
    */
   public static String caDirectory()
   {
-    return PROPS.getProperty("ca.directory", "./certs/CA");
+    return PROPS.getProperty(ConfigKeys.CA_DIRECTORY, ConfigKeys.DEFAULT_CA_DIRECTORY);
   }
 
   // ── plp-core connection ───────────────────────────────────────────────────
 
   /** JWT used to authenticate requests to plp-core. */
-  public static String plCoreJwt()  { return PROPS.getProperty("pl.core.jwt", ""); }
+  public static String plCoreJwt()  { return PROPS.getProperty(ConfigKeys.PL_CORE_JWT, ""); }
 
   /** Base URL of the plp-core service. */
-  public static String plCoreUrl()  { return PROPS.getProperty("pl.core.url", "http://127.0.0.1:7071"); }
+  public static String plCoreUrl()  { return PROPS.getProperty(ConfigKeys.PL_CORE_URL, ConfigKeys.DEFAULT_PL_CORE_URL); }
 
   /** EC P-256 public key of plp-core for verifying JWTs issued by plp-core. */
   public static PublicKey plCorePublicKey()
@@ -113,8 +112,8 @@ public class AppConfig
     {
       ECNamedCurveParameterSpec spec = ECNamedCurveTable.getParameterSpec("P-256");
       ECPoint point = spec.getCurve().createPoint(
-        new BigInteger(1, HexFormat.of().parseHex(PROPS.getProperty("pl.core.jwt.ec.pub.x"))),
-        new BigInteger(1, HexFormat.of().parseHex(PROPS.getProperty("pl.core.jwt.ec.pub.y"))));
+        new BigInteger(1, HexFormat.of().parseHex(PROPS.getProperty(ConfigKeys.PL_CORE_JWT_EC_PUB_X))),
+        new BigInteger(1, HexFormat.of().parseHex(PROPS.getProperty(ConfigKeys.PL_CORE_JWT_EC_PUB_Y))));
       return KeyFactory.getInstance("EC", "BC").generatePublic(new ECPublicKeySpec(point, spec));
     }
     catch (Exception e) { throw new RuntimeException("Cannot build plp-core public key", e); }
@@ -122,33 +121,64 @@ public class AppConfig
 
   public static int jettyMaxThreads()
   {
-    return Integer.parseInt(PROPS.getProperty("jetty.maxThreads", "10"));
+    return Integer.parseInt(PROPS.getProperty(ConfigKeys.JETTY_MAX_THREADS, ConfigKeys.DEFAULT_JETTY_MAX_THREADS));
   }
 
   public static int jettyMinThreads()
   {
-    return Integer.parseInt(PROPS.getProperty("jetty.minThreads", "2"));
+    return Integer.parseInt(PROPS.getProperty(ConfigKeys.JETTY_MIN_THREADS, ConfigKeys.DEFAULT_JETTY_MIN_THREADS));
+  }
+
+  /** Kind of database, see DBFactory. */
+  public static String dbType()
+  {
+    return PROPS.getProperty(ConfigKeys.DB_TYPE, DbType.SQLITE.value).trim();
+  }
+
+  /** Database file; empty: phraselock.db next to the JAR. */
+  public static String dbFile()
+  {
+    return PROPS.getProperty(ConfigKeys.DB_FILE, "").trim();
+  }
+
+  // ── FIDO2 login ───────────────────────────────────────────────────────────
+
+  public static boolean isWebAuthnEnabled()
+  {
+    return Boolean.parseBoolean(PROPS.getProperty(ConfigKeys.WEBAUTHN_ENABLED, ConfigKeys.DEFAULT_WEBAUTHN_ENABLED).trim());
+  }
+
+  /** Database of an earlier plp-fido2 that is taken over once; may be empty. */
+  public static String webAuthnImport()
+  {
+    return PROPS.getProperty(ConfigKeys.WEBAUTHN_IMPORT, "").trim();
+  }
+
+  /** Sign counter check (FIDO "signCount"). Read on every call, so a change in application.properties takes effect without restart. */
+  public static boolean signCountCheck()
+  {
+    return !load().getProperty(ConfigKeys.WEBAUTHN_SIGNCOUNT_CHECK, ConfigKeys.DEFAULT_WEBAUTHN_SIGNCOUNT_CHECK).trim().equalsIgnoreCase("false");
   }
 
   // ── Admin UI settings (plp-admin additions) ───────────────────────────────
 
   public static String adminToken()
   {
-    return PROPS.getProperty("admin.token", "").trim();
+    return PROPS.getProperty(ConfigKeys.ADMIN_TOKEN, "").trim();
   }
 
   public static boolean isKeePassEnabled()
   {
-    return Boolean.parseBoolean(PROPS.getProperty("bes.keepass.enabled", "true"));
+    return Boolean.parseBoolean(PROPS.getProperty(ConfigKeys.BES_KEEPASS_ENABLED, ConfigKeys.DEFAULT_BES_KEEPASS_ENABLED));
   }
 
   public static boolean isPsonoEnabled()
   {
-    return Boolean.parseBoolean(PROPS.getProperty("bes.psono.enabled", "false"));
+    return Boolean.parseBoolean(PROPS.getProperty(ConfigKeys.BES_PSONO_ENABLED, ConfigKeys.DEFAULT_BES_PSONO_ENABLED));
   }
 
   public static String peerConfigStore()
   {
-    return PROPS.getProperty("peer.config.store", "sqlite").trim();
+    return PROPS.getProperty(ConfigKeys.PEER_CONFIG_STORE, PeerStoreType.SQLITE.value).trim();
   }
 }

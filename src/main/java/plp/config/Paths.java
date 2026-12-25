@@ -1,0 +1,77 @@
+package plp.config;
+
+/** Addresses of all pages and endpoints. */
+public final class Paths
+{
+  // ── Pages ─────────────────────────────────────────────────────────────────────
+
+  public static final String ADMIN              = "/admin";
+  public static final String CONFIG             = ADMIN + "/config";
+  public static final String USER               = ADMIN + "/user";
+  public static final String SMARTCARD          = ADMIN + "/smartcard-user";
+  public static final String KEEPASS            = ADMIN + "/keepass-user";
+  public static final String FIDO               = ADMIN + "/fido";
+  public static final String KEEPASS_DEVICE     = ADMIN + "/keepass-device";
+  public static final String APPLICATION_CONFIG = ADMIN + "/appconfig";
+  public static final String MQTT_CONFIG        = ADMIN + "/mqttconfig";
+  public static final String SMARTCARD_CONFIG   = ADMIN + "/smartcardconfig";
+  public static final String KEEPASS_CONFIG     = ADMIN + "/keepass";
+  public static final String IMG                = ADMIN + "/img";
+  public static final String CSS                = ADMIN + "/css";
+
+  // ── Actions of the pages ──────────────────────────────────────────────────────
+
+  public static final String USER_SAVE                = USER + "/save";
+  public static final String USER_ARCHIVE             = USER + "/archive";
+  public static final String USER_RESTORE             = USER + "/restore";
+  public static final String USER_DELETE              = USER + "/delete";
+  public static final String USER_CREATE              = USER + "/create";
+  public static final String USER_ASSIGN              = USER + "/assign";
+  public static final String USER_UNASSIGN            = USER + "/unassign";
+  public static final String SMARTCARD_SAVE           = SMARTCARD + "/save";
+  public static final String SMARTCARD_DELETE         = SMARTCARD + "/delete";
+  public static final String SMARTCARD_QR             = SMARTCARD + "/qr.json";
+  public static final String SMARTCARD_CERT_ISSUE     = SMARTCARD + "/cert/issue";
+  public static final String SMARTCARD_CERT_P12       = SMARTCARD + "/cert/p12";
+  public static final String SMARTCARD_CERT_REVOKE    = SMARTCARD + "/cert/revoke";
+  public static final String SMARTCARD_CERT_REINSTATE = SMARTCARD + "/cert/reinstate";
+  public static final String SMARTCARD_CERT_DELETE    = SMARTCARD + "/cert/delete";
+  public static final String KEEPASS_SAVE             = KEEPASS + "/save";
+  public static final String KEEPASS_DELETE           = KEEPASS + "/delete";
+  public static final String KEEPASS_QR               = KEEPASS + "/qr.png";
+  public static final String KEEPASS_DEVICE_DELETE    = KEEPASS_DEVICE + "/delete";
+  public static final String FIDO_NEW_CODE            = FIDO + "/newcode";
+  public static final String FIDO_DELETE_CODE         = FIDO + "/deletecode";
+  public static final String FIDO_KEY_RENAME          = FIDO + "/key/rename";
+  public static final String FIDO_KEY_DELETE          = FIDO + "/key/delete";
+
+  // ── FIDO2 login, public ───────────────────────────────────────────────────────
+
+  public static final String WEBAUTHN                 = "/webauthn";
+  public static final String WEBAUTHN_REGISTER_START  = WEBAUTHN + "/register/start";
+  public static final String WEBAUTHN_REGISTER_FINISH = WEBAUTHN + "/register/finish";
+  public static final String WEBAUTHN_LOGIN_OPTIONS   = WEBAUTHN + "/login/options";
+  public static final String WEBAUTHN_LOGIN_VERIFY    = WEBAUTHN + "/login/verify";
+  public static final String WEBAUTHN_SESSION         = WEBAUTHN + "/session";
+  public static final String WEBAUTHN_LOGOUT          = WEBAUTHN + "/logout";
+
+  // ── API for the phones and the PC client ──────────────────────────────────────
+
+  public static final String API_VALIDATE = "/api/mqtt/v1/validate";
+  public static final String CORE_LICENSE = "/api/plp/v1/validate/licverify/";
+
+  // ── Parameters in the address of a page ───────────────────────────────────────
+
+  public static final String PARAM_SELECT   = "select";
+  public static final String PARAM_ERROR    = "error";
+  public static final String PARAM_TOKEN    = "token";
+  public static final String PARAM_ARCHIVED = "archived";
+
+  private Paths() {}
+
+  /** Address of a page with a selected entry. */
+  public static String select(String page, int id)
+  {
+    return page + "?" + PARAM_SELECT + "=" + id;
+  }
+}

@@ -1,6 +1,7 @@
 package plp.ui;
 
 import j2html.tags.DomContent;
+import plp.config.Paths;
 
 import static j2html.TagCreator.*;
 
@@ -10,25 +11,26 @@ public class Nav
   {
     return aside().withClass("side").with(
       div().withClass("brand").with(
-        img().withSrc("/admin/img/logo.png").withAlt("iPoxo IT GmbH"),
+        img().withSrc(Paths.IMG + "/logo.png").withAlt("iPoxo IT GmbH"),
         div(b("Phrase-Lock"), small("plp-admin"))
       ),
       nav().withClass("nav").with(
-        item("/admin/config",         "house",               "Overview",      currentPath),
-        item("/admin/user",           "users",               "Users",         currentPath),
-        item("/admin/smartcard-user", "identification-card", "SmartCards",    currentPath),
-        item("/admin/keepass-user",   "vault",               "KeePass Users", currentPath)
+        item(Paths.CONFIG,         "house",               "Overview",      currentPath),
+        item(Paths.USER,           "users",               "Users",         currentPath),
+        item(Paths.SMARTCARD, "identification-card", "SmartCards",    currentPath),
+        item(Paths.KEEPASS,   "vault",               "KeePass Users", currentPath),
+        item(Paths.FIDO,           "key",                 "FIDO Keys",     currentPath)
       ),
       Page.groupTitle("Configuration"),
       nav().withClass("nav").with(
-        item("/admin/appconfig",       "sliders-horizontal", "Application", currentPath),
-        item("/admin/mqttconfig",      "cloud",              "MQTT",        currentPath),
-        item("/admin/smartcardconfig", "certificate",        "SmartCard",   currentPath),
-        item("/admin/keepass",         "vault",              "KeePass",     currentPath)
+        item(Paths.APPLICATION_CONFIG,       "sliders-horizontal", "Application", currentPath),
+        item(Paths.MQTT_CONFIG,      "cloud",              "MQTT",        currentPath),
+        item(Paths.SMARTCARD_CONFIG, "certificate",        "SmartCard",   currentPath),
+        item(Paths.KEEPASS_CONFIG,         "vault",              "KeePass",     currentPath)
       ),
       Page.groupTitle("Tools"),
       nav().withClass("nav").with(
-        item("/admin/keepass-device", "device-mobile", "KeePass Devices", currentPath),
+        item(Paths.KEEPASS_DEVICE, "device-mobile", "KeePass Devices", currentPath),
         button(Icon.of("key"), text("UUID Generator")).withType("button").withClass("row")
           .attr("onclick", "openUuidModal()")
       ),
@@ -83,7 +85,7 @@ public class Nav
         "  if(!t)return;" +
         "  document.querySelectorAll('a[href]').forEach(function(a){" +
         "    var h=a.getAttribute('href');" +
-        "    if(h&&h.startsWith('/admin/')){" +
+        "    if(h&&h.startsWith('" + Paths.ADMIN + "/')){" +
         "      var u=new URL(a.href,location.origin);" +
         "      u.searchParams.set('token',t);" +
         "      a.href=u.toString();" +
@@ -91,7 +93,7 @@ public class Nav
         "  });" +
         "  document.querySelectorAll('form').forEach(function(f){" +
         "    var action=f.getAttribute('action')||'';" +
-        "    if(action.startsWith('/admin/')){" +
+        "    if(action.startsWith('" + Paths.ADMIN + "/')){" +
         "      var u=new URL(f.action,location.origin);" +
         "      u.searchParams.set('token',t);" +
         "      f.action=u.toString();" +

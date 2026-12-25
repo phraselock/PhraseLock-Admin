@@ -2,8 +2,13 @@ package plp.handler;
 
 import com.ipoxo.plcore.lib.Log;
 import io.javalin.config.JavalinConfig;
+import plp.config.ConfigKeys;
+import plp.config.DbType;
+import plp.config.Paths;
+import plp.config.PeerStoreType;
 import plp.lib.ConfigPathResolver;
 import plp.ui.ConfigPage;
+import plp.ui.Page;
 
 import java.io.StringReader;
 import java.nio.file.Files;
@@ -14,25 +19,29 @@ import java.util.Properties;
 
 public class ConfigHandler
 {
+  private static final int    MAX_PORT     = 65535;
+  private static final String KEY_PATTERN  = "[0-9a-fA-F]{64}";
+  private static final String UUID_PATTERN = "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}";
+
   public void registerRoutes(JavalinConfig config)
   {
-    config.routes.get("/admin/config", ctx ->
+    config.routes.get(Paths.CONFIG, ctx ->
     {
-      ctx.contentType("text/html; charset=UTF-8");
+      ctx.contentType(Page.CONTENT_TYPE);
       ctx.result(ConfigPage.renderHub());
     });
 
     // ── application.properties ────────────────────────────────────────────
 
-    config.routes.get("/admin/appconfig", ctx ->
+    config.routes.get(Paths.APPLICATION_CONFIG, ctx ->
     {
-      ctx.contentType("text/html; charset=UTF-8");
+      ctx.contentType(Page.CONTENT_TYPE);
       ctx.result(ConfigPage.renderEditor(
-        "Application", "application.properties", "/admin/appconfig", "/admin/appconfig",
-        readFile("application.properties"), List.of(), false));
+        "Application", ConfigKeys.APPLICATION_PROPERTIES, Paths.APPLICATION_CONFIG, Paths.APPLICATION_CONFIG,
+        readFile(ConfigKeys.APPLICATION_PROPERTIES), List.of(), false));
     });
 
-    config.routes.post("/admin/appconfig", ctx ->
+    config.routes.post(Paths.APPLICATION_CONFIG, ctx ->
     {
       String content = ctx.formParam("content");
       List<String> w = new ArrayList<>();
@@ -41,28 +50,28 @@ public class ConfigHandler
       if (content != null)
       {
         w.addAll(validateApplication(parse(content)));
-        writeFile("application.properties", content);
+        writeFile(ConfigKeys.APPLICATION_PROPERTIES, content);
         saved = true;
         Log.i("[ConfigHandler] application.properties saved");
       }
 
-      ctx.contentType("text/html; charset=UTF-8");
+      ctx.contentType(Page.CONTENT_TYPE);
       ctx.result(ConfigPage.renderEditor(
-        "Application", "application.properties", "/admin/appconfig", "/admin/appconfig",
+        "Application", ConfigKeys.APPLICATION_PROPERTIES, Paths.APPLICATION_CONFIG, Paths.APPLICATION_CONFIG,
         content != null ? content : "", w, saved));
     });
 
     // ── keepass.properties ────────────────────────────────────────────────
 
-    config.routes.get("/admin/keepass", ctx ->
+    config.routes.get(Paths.KEEPASS_CONFIG, ctx ->
     {
-      ctx.contentType("text/html; charset=UTF-8");
+      ctx.contentType(Page.CONTENT_TYPE);
       ctx.result(ConfigPage.renderEditor(
-        "KeePass", "keepass.properties", "/admin/keepass", "/admin/keepass",
-        readFile("keepass.properties"), List.of(), false));
+        "KeePass", ConfigKeys.KEEPASS_PROPERTIES, Paths.KEEPASS_CONFIG, Paths.KEEPASS_CONFIG,
+        readFile(ConfigKeys.KEEPASS_PROPERTIES), List.of(), false));
     });
 
-    config.routes.post("/admin/keepass", ctx ->
+    config.routes.post(Paths.KEEPASS_CONFIG, ctx ->
     {
       String content = ctx.formParam("content");
       List<String> w = new ArrayList<>();
@@ -71,28 +80,28 @@ public class ConfigHandler
       if (content != null)
       {
         w.addAll(validateKeepass(parse(content)));
-        writeFile("keepass.properties", content);
+        writeFile(ConfigKeys.KEEPASS_PROPERTIES, content);
         saved = true;
         Log.i("[ConfigHandler] keepass.properties saved");
       }
 
-      ctx.contentType("text/html; charset=UTF-8");
+      ctx.contentType(Page.CONTENT_TYPE);
       ctx.result(ConfigPage.renderEditor(
-        "KeePass", "keepass.properties", "/admin/keepass", "/admin/keepass",
+        "KeePass", ConfigKeys.KEEPASS_PROPERTIES, Paths.KEEPASS_CONFIG, Paths.KEEPASS_CONFIG,
         content != null ? content : "", w, saved));
     });
 
     // ── smartcard.properties ──────────────────────────────────────────────
 
-    config.routes.get("/admin/smartcardconfig", ctx ->
+    config.routes.get(Paths.SMARTCARD_CONFIG, ctx ->
     {
-      ctx.contentType("text/html; charset=UTF-8");
+      ctx.contentType(Page.CONTENT_TYPE);
       ctx.result(ConfigPage.renderEditor(
-        "SmartCard", "smartcard.properties", "/admin/smartcardconfig", "/admin/smartcardconfig",
-        readFile("smartcard.properties"), List.of(), false));
+        "SmartCard", ConfigKeys.SMARTCARD_PROPERTIES, Paths.SMARTCARD_CONFIG, Paths.SMARTCARD_CONFIG,
+        readFile(ConfigKeys.SMARTCARD_PROPERTIES), List.of(), false));
     });
 
-    config.routes.post("/admin/smartcardconfig", ctx ->
+    config.routes.post(Paths.SMARTCARD_CONFIG, ctx ->
     {
       String content = ctx.formParam("content");
       List<String> w = new ArrayList<>();
@@ -101,28 +110,28 @@ public class ConfigHandler
       if (content != null)
       {
         w.addAll(validateSmartCard(parse(content)));
-        writeFile("smartcard.properties", content);
+        writeFile(ConfigKeys.SMARTCARD_PROPERTIES, content);
         saved = true;
         Log.i("[ConfigHandler] smartcard.properties saved");
       }
 
-      ctx.contentType("text/html; charset=UTF-8");
+      ctx.contentType(Page.CONTENT_TYPE);
       ctx.result(ConfigPage.renderEditor(
-        "SmartCard", "smartcard.properties", "/admin/smartcardconfig", "/admin/smartcardconfig",
+        "SmartCard", ConfigKeys.SMARTCARD_PROPERTIES, Paths.SMARTCARD_CONFIG, Paths.SMARTCARD_CONFIG,
         content != null ? content : "", w, saved));
     });
 
     // ── mqtt.properties ───────────────────────────────────────────────────
 
-    config.routes.get("/admin/mqttconfig", ctx ->
+    config.routes.get(Paths.MQTT_CONFIG, ctx ->
     {
-      ctx.contentType("text/html; charset=UTF-8");
+      ctx.contentType(Page.CONTENT_TYPE);
       ctx.result(ConfigPage.renderEditor(
-        "MQTT", "mqtt.properties", "/admin/mqttconfig", "/admin/mqttconfig",
-        readFile("mqtt.properties"), List.of(), false));
+        "MQTT", ConfigKeys.MQTT_PROPERTIES, Paths.MQTT_CONFIG, Paths.MQTT_CONFIG,
+        readFile(ConfigKeys.MQTT_PROPERTIES), List.of(), false));
     });
 
-    config.routes.post("/admin/mqttconfig", ctx ->
+    config.routes.post(Paths.MQTT_CONFIG, ctx ->
     {
       String content = ctx.formParam("content");
       List<String> w = new ArrayList<>();
@@ -131,14 +140,14 @@ public class ConfigHandler
       if (content != null)
       {
         w.addAll(validateMqtt(parse(content)));
-        writeFile("mqtt.properties", content);
+        writeFile(ConfigKeys.MQTT_PROPERTIES, content);
         saved = true;
         Log.i("[ConfigHandler] mqtt.properties saved");
       }
 
-      ctx.contentType("text/html; charset=UTF-8");
+      ctx.contentType(Page.CONTENT_TYPE);
       ctx.result(ConfigPage.renderEditor(
-        "MQTT", "mqtt.properties", "/admin/mqttconfig", "/admin/mqttconfig",
+        "MQTT", ConfigKeys.MQTT_PROPERTIES, Paths.MQTT_CONFIG, Paths.MQTT_CONFIG,
         content != null ? content : "", w, saved));
     });
   }
@@ -179,36 +188,50 @@ public class ConfigHandler
   {
     List<String> w = new ArrayList<>();
 
-    String port = p.getProperty("server.port", "").trim();
-    if (!port.matches("\\d+") || Integer.parseInt(port) < 1 || Integer.parseInt(port) > 65535)
-      w.add("server.port: not a valid port number (1–65535)");
+    String port = p.getProperty(ConfigKeys.SERVER_PORT, "").trim();
+    if (!port.matches("\\d+") || Integer.parseInt(port) < 1 || Integer.parseInt(port) > MAX_PORT)
+      w.add(ConfigKeys.SERVER_PORT + ": not a valid port number (1–65535)");
 
-    String ips = p.getProperty("server.allowedIps", "").trim();
+    String ips = p.getProperty(ConfigKeys.SERVER_ALLOWED_IPS, "").trim();
     if (ips.isBlank())
-      w.add("server.allowedIps: no IPs configured — all requests will be rejected");
+      w.add(ConfigKeys.SERVER_ALLOWED_IPS + ": no IPs configured — all requests will be rejected");
 
-    String minT = p.getProperty("jetty.minThreads", "").trim();
-    String maxT = p.getProperty("jetty.maxThreads", "").trim();
+    String minT = p.getProperty(ConfigKeys.JETTY_MIN_THREADS, "").trim();
+    String maxT = p.getProperty(ConfigKeys.JETTY_MAX_THREADS, "").trim();
     if (minT.matches("\\d+") && maxT.matches("\\d+") && Integer.parseInt(minT) > Integer.parseInt(maxT))
-      w.add("jetty.minThreads (" + minT + ") > jetty.maxThreads (" + maxT + ")");
+      w.add(ConfigKeys.JETTY_MIN_THREADS + " (" + minT + ") > jetty.maxThreads (" + maxT + ")");
 
-    if (p.getProperty("admin.token", "").trim().isEmpty())
-      w.add("admin.token: not set — /admin/* routes are unprotected");
+    if (p.getProperty(ConfigKeys.ADMIN_TOKEN, "").trim().isEmpty())
+      w.add(ConfigKeys.ADMIN_TOKEN + ": not set — /admin/* routes are unprotected");
 
-    String store = p.getProperty("peer.config.store", "").trim().toLowerCase();
-    if (!store.equals("redis") && !store.equals("sqlite"))
-      w.add("peer.config.store: unknown value \"" + store + "\" — expected: redis | sqlite");
+    String store = p.getProperty(ConfigKeys.PEER_CONFIG_STORE, "").trim().toLowerCase();
+    if (PeerStoreType.of(store) == null)
+      w.add(ConfigKeys.PEER_CONFIG_STORE + ": unknown value \"" + store + "\" — expected: redis | sqlite");
 
-    String caDir = p.getProperty("ca.directory", "").trim();
+    String type = p.getProperty(ConfigKeys.DB_TYPE, DbType.SQLITE.value).trim();
+    if (DbType.of(type) == null)
+      w.add(ConfigKeys.DB_TYPE + ": unknown value \"" + type + "\", expected: sqlite. The service will not start with this value.");
+
+    String imp = p.getProperty(ConfigKeys.WEBAUTHN_IMPORT, "").trim();
+    if (!imp.isEmpty() && !Files.exists(Path.of(imp)))
+      w.add(ConfigKeys.WEBAUTHN_IMPORT + ": " + imp + " does not exist. The service will not start with this path unless the data has already been taken over.");
+
+    String db = p.getProperty(ConfigKeys.DB_FILE, "").trim();
+    if (!db.isEmpty() && !Path.of(db).isAbsolute())
+      w.add(ConfigKeys.DB_FILE + ": enter an absolute path");
+    else if (!db.isEmpty() && !Files.isDirectory(Path.of(db).getParent()))
+      w.add(ConfigKeys.DB_FILE + ": the directory " + Path.of(db).getParent() + " does not exist. The service will not start with this path.");
+
+    String caDir = p.getProperty(ConfigKeys.CA_DIRECTORY, "").trim();
     if (caDir.isBlank())
-      w.add("ca.directory: not configured");
+      w.add(ConfigKeys.CA_DIRECTORY + ": not configured");
 
-    String jwt = p.getProperty("pl.core.jwt", "").trim();
+    String jwt = p.getProperty(ConfigKeys.PL_CORE_JWT, "").trim();
     if (jwt.isBlank() || jwt.contains("<"))
-      w.add("pl.core.jwt: not configured");
+      w.add(ConfigKeys.PL_CORE_JWT + ": not configured");
 
-    String pubX = p.getProperty("pl.core.jwt.ec.pub.x", "").trim();
-    String pubY = p.getProperty("pl.core.jwt.ec.pub.y", "").trim();
+    String pubX = p.getProperty(ConfigKeys.PL_CORE_JWT_EC_PUB_X, "").trim();
+    String pubY = p.getProperty(ConfigKeys.PL_CORE_JWT_EC_PUB_Y, "").trim();
     if (pubX.isBlank() || pubY.isBlank())
       w.add("pl.core.jwt.ec.pub.x/y: plp-core public key not configured");
 
@@ -219,17 +242,17 @@ public class ConfigHandler
   {
     List<String> w = new ArrayList<>();
 
-    String file = p.getProperty("keepass.file", "").trim();
+    String file = p.getProperty(ConfigKeys.KEEPASS_FILE, "").trim();
     if (file.isBlank() || file.contains("<") || file.contains("your"))
-      w.add("keepass.file: not configured");
+      w.add(ConfigKeys.KEEPASS_FILE + ": not configured");
 
-    String password = p.getProperty("keepass.password", "").trim();
+    String password = p.getProperty(ConfigKeys.KEEPASS_PASSWORD, "").trim();
     if (password.isBlank() || password.contains("<"))
-      w.add("keepass.password: not configured");
+      w.add(ConfigKeys.KEEPASS_PASSWORD + ": not configured");
 
-    String uuid = p.getProperty("service.uuid", "").trim();
-    if (!uuid.matches("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"))
-      w.add("service.uuid: not a valid UUID");
+    String uuid = p.getProperty(ConfigKeys.SERVICE_UUID, "").trim();
+    if (!uuid.matches(UUID_PATTERN))
+      w.add(ConfigKeys.SERVICE_UUID + ": not a valid UUID");
 
     return w;
   }
@@ -238,21 +261,21 @@ public class ConfigHandler
   {
     List<String> w = new ArrayList<>();
 
-    String caCert = p.getProperty("ca.cert", "").trim();
+    String caCert = p.getProperty(ConfigKeys.CA_CERT, "").trim();
     if (caCert.isBlank())
-      w.add("ca.cert: CA certificate path not configured");
+      w.add(ConfigKeys.CA_CERT + ": CA certificate path not configured");
 
-    String domain = p.getProperty("card.domain", "").trim();
+    String domain = p.getProperty(ConfigKeys.CARD_DOMAIN, "").trim();
     if (domain.isBlank())
-      w.add("card.domain: default domain not set — UPN pre-fill will be empty");
+      w.add(ConfigKeys.CARD_DOMAIN + ": default domain not set — UPN pre-fill will be empty");
 
-    String certType = p.getProperty("card.cert.type", "").trim().toLowerCase();
+    String certType = p.getProperty(ConfigKeys.CARD_CERT_TYPE, "").trim().toLowerCase();
     if (!certType.equals("rsa") && !certType.equals("ecc"))
-      w.add("card.cert.type: expected 'rsa' or 'ecc', got: \"" + certType + "\"");
+      w.add(ConfigKeys.CARD_CERT_TYPE + ": expected 'rsa' or 'ecc', got: \"" + certType + "\"");
 
-    String bits = p.getProperty("card.cert.bits", "").trim();
+    String bits = p.getProperty(ConfigKeys.CARD_CERT_BITS, "").trim();
     if (!bits.matches("\\d+"))
-      w.add("card.cert.bits: must be a number (e.g. 256 for ECC, 2048 for RSA)");
+      w.add(ConfigKeys.CARD_CERT_BITS + ": must be a number (e.g. 256 for ECC, 2048 for RSA)");
 
     return w;
   }
@@ -261,26 +284,26 @@ public class ConfigHandler
   {
     List<String> w = new ArrayList<>();
 
-    String url = p.getProperty("broker.url", "").trim();
+    String url = p.getProperty(ConfigKeys.BROKER_URL, "").trim();
     if (url.isBlank() || url.contains("<") || url.contains("your"))
-      w.add("broker.url: not configured");
+      w.add(ConfigKeys.BROKER_URL + ": not configured");
 
-    String xpubl = p.getProperty("bes.id.xpubl", "").trim();
-    String ypubl = p.getProperty("bes.id.ypubl", "").trim();
-    String dpriv = p.getProperty("bes.id.dpriv", "").trim();
+    String xpubl = p.getProperty(ConfigKeys.BES_ID_XPUBL, "").trim();
+    String ypubl = p.getProperty(ConfigKeys.BES_ID_YPUBL, "").trim();
+    String dpriv = p.getProperty(ConfigKeys.BES_ID_DPRIV, "").trim();
 
-    if (!xpubl.matches("[0-9a-fA-F]{64}"))
-      w.add("bes.id.xpubl: not a valid 64-character hex value");
-    if (!ypubl.matches("[0-9a-fA-F]{64}"))
-      w.add("bes.id.ypubl: not a valid 64-character hex value");
-    if (!dpriv.matches("[0-9a-fA-F]{64}"))
-      w.add("bes.id.dpriv: not a valid 64-character hex value");
+    if (!xpubl.matches(KEY_PATTERN))
+      w.add(ConfigKeys.BES_ID_XPUBL + ": not a valid 64-character hex value");
+    if (!ypubl.matches(KEY_PATTERN))
+      w.add(ConfigKeys.BES_ID_YPUBL + ": not a valid 64-character hex value");
+    if (!dpriv.matches(KEY_PATTERN))
+      w.add(ConfigKeys.BES_ID_DPRIV + ": not a valid 64-character hex value");
 
     if (url.startsWith("ssl://"))
     {
-      if (p.getProperty("tls.client.cert", "").trim().isBlank())
+      if (p.getProperty(ConfigKeys.TLS_CLIENT_CERT, "").trim().isBlank())
         w.add("SSL connection: tls.client.cert is missing");
-      if (p.getProperty("tls.client.key", "").trim().isBlank())
+      if (p.getProperty(ConfigKeys.TLS_CLIENT_KEY, "").trim().isBlank())
         w.add("SSL connection: tls.client.key is missing");
     }
 

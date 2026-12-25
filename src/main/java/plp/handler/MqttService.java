@@ -6,6 +6,7 @@ import org.eclipse.paho.mqttv5.client.persist.MemoryPersistence;
 import org.eclipse.paho.mqttv5.common.MqttException;
 import org.eclipse.paho.mqttv5.common.MqttMessage;
 import org.eclipse.paho.mqttv5.common.packet.MqttProperties;
+import plp.config.ConfigKeys;
 import plp.lib.ConfigPathResolver;
 import plp.lib.SslHelper;
 
@@ -98,7 +99,7 @@ public class MqttService implements MqttCallback
   private final java.util.concurrent.atomic.AtomicBoolean reconnecting = new java.util.concurrent.atomic.AtomicBoolean(false);
   private volatile boolean hasConnectedBefore = false;
   private volatile boolean shuttingDown = false;
-  private int retryIntervalS = 30;
+  private int retryIntervalS = Integer.parseInt(ConfigKeys.DEFAULT_CONNECT_RETRY_SECONDS);
 
   // ── Cached config ─────────────────────────────────────────────────────────
 
@@ -119,10 +120,10 @@ public class MqttService implements MqttCallback
   {
     config = loadConfig();
 
-    brokerUrl          = required(config, "broker.url");
-    String clientId    = config.getProperty("client.id", "plp-admin-" + UUID.randomUUID());
-    int keepAlive      = Integer.parseInt(config.getProperty("keepalive.seconds", "60"));
-    retryIntervalS     = Integer.parseInt(config.getProperty("connect.retry.seconds", "30"));
+    brokerUrl          = required(config, ConfigKeys.BROKER_URL);
+    String clientId    = config.getProperty(ConfigKeys.CLIENT_ID, "plp-admin-" + UUID.randomUUID());
+    int keepAlive      = Integer.parseInt(config.getProperty(ConfigKeys.KEEPALIVE_SECONDS, ConfigKeys.DEFAULT_KEEPALIVE_SECONDS));
+    retryIntervalS     = Integer.parseInt(config.getProperty(ConfigKeys.CONNECT_RETRY_SECONDS, ConfigKeys.DEFAULT_CONNECT_RETRY_SECONDS));
 
     connectOpts = new MqttConnectionOptions();
     // false, deliberately — see the field comments above connectWithRetry()
@@ -131,8 +132,8 @@ public class MqttService implements MqttCallback
     connectOpts.setCleanStart(true);
     connectOpts.setKeepAliveInterval(keepAlive);
 
-    String username = config.getProperty("auth.username", "").trim();
-    String password  = config.getProperty("auth.password", "").trim();
+    String username = config.getProperty(ConfigKeys.AUTH_USERNAME, "").trim();
+    String password  = config.getProperty(ConfigKeys.AUTH_PASSWORD, "").trim();
     if (!username.isEmpty())
     {
       connectOpts.setUserName(username);
@@ -141,8 +142,8 @@ public class MqttService implements MqttCallback
 
     if (brokerUrl.startsWith("ssl://"))
     {
-      String clientCert = required(config, "tls.client.cert");
-      String clientKey  = required(config, "tls.client.key");
+      String clientCert = required(config, ConfigKeys.TLS_CLIENT_CERT);
+      String clientKey  = required(config, ConfigKeys.TLS_CLIENT_KEY);
 
       if (ACCEPT_ALL_CERTS)
       {
@@ -166,7 +167,7 @@ public class MqttService implements MqttCallback
 
   // ── Config ────────────────────────────────────────────────────────────────
 
-  private static final String PROPERTIES = "mqtt.properties";
+  private static final String PROPERTIES = ConfigKeys.MQTT_PROPERTIES;
 
   public static Properties loadConfig() throws Exception
   {

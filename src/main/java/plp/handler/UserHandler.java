@@ -3,15 +3,23 @@ package plp.handler;
 import com.ipoxo.plcore.lib.Log;
 import io.javalin.config.JavalinConfig;
 import io.javalin.http.Context;
+import plp.config.Paths;
+import plp.lib.CredentialDao;
 import plp.lib.KeePassUserStore;
+import plp.lib.PendingUserDao;
+import plp.lib.SmartCardCertStore;
 import plp.lib.SmartCardUserStore;
 import plp.lib.UserStore;
+import plp.ui.ErrorCode;
+import plp.ui.Page;
 import plp.ui.UserPage;
 
-/** The persons and the assignment of SmartCard and KeePass entries to them. */
+import java.util.List;
+
+/** The persons (create, change, archive, delete) and the assignment of SmartCard and KeePass entries to them. */
 public class UserHandler
 {
-  private static final String PAGE = "/admin/user";
+  private static final String PAGE = Paths.USER;
 
   public void registerRoutes(JavalinConfig config)
   {
@@ -19,23 +27,27 @@ public class UserHandler
 
     config.routes.get(PAGE, ctx ->
     {
-      ctx.contentType("text/html; charset=UTF-8");
-      ctx.result(UserPage.render(UserStore.getInstance().findAll(),
-        UserStore.getInstance().findById(intParam(ctx.queryParam("select"))),
-        SmartCardUserStore.getInstance().findAll(), KeePassUserStore.getInstance().findAll(), ctx.queryParam("error")));
+      ctx.contentType(Page.CONTENT_TYPE);
+      UserStore.User selected = UserStore.getInstance().findById(intParam(ctx.queryParam(Paths.PARAM_SELECT)));
+      PendingUserDao.PendingUser fido = selected != null ? PendingUserDao.findById(selected.id()) : null;
+      ctx.result(UserPage.render(UserStore.getInstance().findAll(), selected,
+        SmartCardUserStore.getInstance().findAll(), KeePassUserStore.getInstance().findAll(),
+        fido, fido != null ? CredentialDao.findByUserId(fido.userId()) : List.of(),
+        selected != null ? activeCertificates(selected.id()) : 0,
+        "1".equals(ctx.queryParam(Paths.PARAM_ARCHIVED)), ctx.queryParam(Paths.PARAM_ERROR)));
     });
 
     // ── Save: name and email of a person ────────────────────────────────────
 
-    config.routes.post(PAGE + "/save", ctx ->
+    config.routes.post(Paths.USER_SAVE, ctx ->
     {
       int    id    = intParam(ctx.formParam("id"));
       String name  = ctx.formParam("name");
       String email = ctx.formParam("email") != null ? ctx.formParam("email").trim() : "";
-      if (name == null || name.isBlank()) { redirect(ctx, PAGE, id, "name-missing"); return; }
+      if (name == null || name.isBlank()) { redirect(ctx, PAGE, id, ErrorCode.NAME_MISSING); return; }
 
       UserStore.User other = UserStore.getInstance().findByEmail(email);
-      if (other != null && other.id() != id) { redirect(ctx, PAGE, id, "email-taken"); return; }
+      if (other != null && other.id() != id) { redirect(ctx, PAGE, id, other.archived() ? ErrorCode.EMAIL_ARCHIVED : ErrorCode.EMAIL_TAKEN); return; }
 
       boolean ok;
       if (id > 0)
@@ -48,31 +60,45 @@ public class UserHandler
         ok = id > 0;
       }
       Log.i("[UserHandler] User " + (ok ? "saved: " : "NOT saved: ") + name.trim());
-      redirect(ctx, PAGE, id, ok ? null : "save");
+      redirect(ctx, PAGE, id, ok ? null : ErrorCode.FAILED);
     });
 
-    // ── Delete: the assigned entries are kept and belong to nobody afterwards ──
+    // ── Archive: hide the person with everything that belongs to it / restore ──
 
-    config.routes.post(PAGE + "/delete", ctx ->
+    config.routes.post(Paths.USER_ARCHIVE, ctx ->
     {
       int id = intParam(ctx.formParam("id"));
-      SmartCardUserStore.getInstance().findAll().stream().filter(e -> e.userId() != null && e.userId() == id)
-        .forEach(e -> SmartCardUserStore.getInstance().assign(e.id(), null));
-      KeePassUserStore.getInstance().findAll().stream().filter(e -> e.userId() != null && e.userId() == id)
-        .forEach(e -> KeePassUserStore.getInstance().assign(e.id(), null));
-      UserStore.getInstance().deleteById(id);
-      Log.i("[UserHandler] User deleted: id=" + id);
-      redirect(ctx, PAGE, 0, null);
+      boolean ok = UserStore.getInstance().archive(id);
+      Log.i("[UserHandler] User " + (ok ? "archived" : "NOT archived") + ": id=" + id);
+      redirect(ctx, PAGE, ok ? 0 : id, ok ? null : ErrorCode.FAILED);
+    });
+
+    config.routes.post(Paths.USER_RESTORE, ctx ->
+    {
+      int id = intParam(ctx.formParam("id"));
+      boolean ok = UserStore.getInstance().restore(id);
+      Log.i("[UserHandler] User " + (ok ? "restored" : "NOT restored") + ": id=" + id);
+      redirect(ctx, PAGE, id, ok ? null : ErrorCode.FAILED);
+    });
+
+    // ── Delete: only a person that nothing belongs to ───────────────────────
+
+    config.routes.post(Paths.USER_DELETE, ctx ->
+    {
+      int id = intParam(ctx.formParam("id"));
+      boolean ok = UserStore.getInstance().deleteById(id);
+      Log.i("[UserHandler] User " + (ok ? "deleted" : "NOT deleted") + ": id=" + id);
+      redirect(ctx, PAGE, ok ? 0 : id, ok ? null : UserStore.getInstance().references(id).isEmpty() ? ErrorCode.FAILED : ErrorCode.IN_USE);
     });
 
     // ── Create a person from an entry that belongs to nobody, and assign the entry ──
 
-    config.routes.post(PAGE + "/create", ctx ->
+    config.routes.post(Paths.USER_CREATE, ctx ->
     {
       String  type      = ctx.formParam("type");
       int     id        = intParam(ctx.formParam("id"));
-      boolean smartcard = "smartcard".equals(type);
-      String  back      = smartcard ? "/admin/smartcard-user" : "/admin/keepass-user";
+      boolean smartcard = UserStore.SMARTCARD.equals(type);
+      String  back      = smartcard ? Paths.SMARTCARD : Paths.KEEPASS;
       String  name      = null;
       String  email     = null;
       if (smartcard)
@@ -85,21 +111,22 @@ public class UserHandler
         KeePassUserStore.User e = KeePassUserStore.getInstance().findById(id);
         if (e != null) { name = e.name(); email = e.email(); }
       }
-      if (name == null) { redirect(ctx, back, 0, "save"); return; }
+      if (name == null) { redirect(ctx, back, 0, ErrorCode.FAILED); return; }
 
       Integer owner = owner(type, id);
-      if (owner != null && UserStore.getInstance().findById(owner) != null) { redirect(ctx, back, id, "assigned"); return; }
-      if (UserStore.getInstance().findByEmail(email) != null)               { redirect(ctx, back, id, "user-exists"); return; }
+      if (owner != null && UserStore.getInstance().findById(owner) != null) { redirect(ctx, back, id, ErrorCode.ASSIGNED); return; }
+      UserStore.User other = UserStore.getInstance().findByEmail(email);
+      if (other != null) { redirect(ctx, back, id, other.archived() ? ErrorCode.EMAIL_ARCHIVED : ErrorCode.USER_EXISTS); return; }
 
       int user = UserStore.getInstance().create(name, email);
-      if (user <= 0) { redirect(ctx, back, id, "save"); return; }
+      if (user <= 0) { redirect(ctx, back, id, ErrorCode.FAILED); return; }
       Log.i("[UserHandler] User created from " + type + " entry " + id + ": " + name);
-      redirect(ctx, PAGE, user, setOwner(type, id, user) ? null : "save");
+      redirect(ctx, PAGE, user, setOwner(type, id, user) ? null : ErrorCode.FAILED);
     });
 
     // ── Assign / unassign an entry (type smartcard or keepass) ──────────────
 
-    config.routes.post(PAGE + "/assign", ctx ->
+    config.routes.post(Paths.USER_ASSIGN, ctx ->
     {
       int     id    = intParam(ctx.formParam("id"));
       int     user  = intParam(ctx.formParam("user"));
@@ -107,28 +134,37 @@ public class UserHandler
       if (id == 0) { redirect(ctx, PAGE, user, null); return; }
       if (owner != null && owner != user && UserStore.getInstance().findById(owner) != null)
       {
-        redirect(ctx, PAGE, user, "assigned");
+        redirect(ctx, PAGE, user, ErrorCode.ASSIGNED);
         return;
       }
       boolean ok = UserStore.getInstance().findById(user) != null && setOwner(ctx.formParam("type"), id, user);
-      redirect(ctx, PAGE, user, ok ? null : "save");
+      redirect(ctx, PAGE, user, ok ? null : ErrorCode.FAILED);
     });
 
-    config.routes.post(PAGE + "/unassign", ctx ->
+    config.routes.post(Paths.USER_UNASSIGN, ctx ->
     {
       int     id    = intParam(ctx.formParam("id"));
       int     user  = intParam(ctx.formParam("user"));
       Integer owner = owner(ctx.formParam("type"), id);
       boolean ok = owner != null && owner == user && setOwner(ctx.formParam("type"), id, null);
-      redirect(ctx, PAGE, user, ok ? null : "save");
+      redirect(ctx, PAGE, user, ok ? null : ErrorCode.FAILED);
     });
   }
 
   // ── Helpers ───────────────────────────────────────────────────────────────
 
+  /** Active certificates of all SmartCards of a person. */
+  private static int activeCertificates(int userId)
+  {
+    return (int) SmartCardUserStore.getInstance().findAll().stream()
+      .filter(e -> e.userId() != null && e.userId() == userId)
+      .flatMap(e -> SmartCardCertStore.getInstance().findByUsername(e.username()).stream())
+      .filter(c -> SmartCardCertStore.ACTIVE.equals(c.status())).count();
+  }
+
   private static Integer owner(String type, int id)
   {
-    if ("smartcard".equals(type))
+    if (UserStore.SMARTCARD.equals(type))
     {
       SmartCardUserStore.User e = SmartCardUserStore.getInstance().findById(id);
       return e != null ? e.userId() : null;
@@ -139,7 +175,7 @@ public class UserHandler
 
   private static boolean setOwner(String type, int id, Integer user)
   {
-    boolean ok = "smartcard".equals(type)
+    boolean ok = UserStore.SMARTCARD.equals(type)
       ? SmartCardUserStore.getInstance().assign(id, user)
       : KeePassUserStore.getInstance().assign(id, user);
     Log.i("[UserHandler] " + type + " entry " + id + (user != null ? " assigned to user " + user : " unassigned") + (ok ? "" : ": FAILED"));
@@ -154,14 +190,14 @@ public class UserHandler
   }
 
   /** Back to a page; select 0: nothing selected, error null: no message. The admin token is passed on. */
-  static void redirect(Context ctx, String page, int select, String error)
+  static void redirect(Context ctx, String page, int select, ErrorCode error)
   {
     StringBuilder url = new StringBuilder(page);
-    String tok = ctx.queryParam("token");
+    String tok = ctx.queryParam(Paths.PARAM_TOKEN);
     char sep = '?';
-    if (select > 0)                    { url.append(sep).append("select=").append(select); sep = '&'; }
-    if (error != null)                 { url.append(sep).append("error=").append(error);   sep = '&'; }
-    if (tok != null && !tok.isBlank()) { url.append(sep).append("token=").append(tok); }
+    if (select > 0)                    { url.append(sep).append(Paths.PARAM_SELECT).append("=").append(select); sep = '&'; }
+    if (error != null)                 { url.append(sep).append(Paths.PARAM_ERROR).append("=").append(error.code);   sep = '&'; }
+    if (tok != null && !tok.isBlank()) { url.append(sep).append(Paths.PARAM_TOKEN).append("=").append(tok); }
     ctx.redirect(url.toString());
   }
 }

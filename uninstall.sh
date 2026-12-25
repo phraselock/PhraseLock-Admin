@@ -23,6 +23,7 @@ INSTALL_DIR="/opt/phraselock/admin"
 SERVICE_NAME="plp-admin"
 SERVICE_FILE="/etc/systemd/system/${SERVICE_NAME}.service"
 NGINX_CONF="/etc/nginx/phraselock.d/plp-admin.conf"
+NGINX_WEBAUTHN="/etc/nginx/phraselock.d/plp-webauthn.conf"
 
 # ---------------------------------------------------------------------------
 # Dialog tool
@@ -33,12 +34,19 @@ if [[ -z "$DIALOG" ]]; then
   exit 1
 fi
 
+# A database outside of the install directory (db.file) is not removed
+DB_FILE=$(grep "^db.file=" "$INSTALL_DIR/application.properties" 2>/dev/null | cut -d= -f2- | tr -d '\r' || true)
+DB_NOTE=""
+if [[ -n "$DB_FILE" && "$DB_FILE" != "$INSTALL_DIR"/* ]]; then
+  DB_NOTE="\n\nThe database is kept:\n  ${DB_FILE}"
+fi
+
 # ---------------------------------------------------------------------------
 # Confirmation
 # ---------------------------------------------------------------------------
 if ! "$DIALOG" --title "plp-admin Uninstall" --yesno \
-    "This will stop and remove the plp-admin service and all its files in:\n\n  ${INSTALL_DIR}\n\nThis includes application.properties, mqtt.properties,\nkeepass.properties, all databases, issued SmartCard\ncertificates and the CRL.\n\nContinue?" \
-    16 65; then
+    "This will stop and remove the plp-admin service and all its files in:\n\n  ${INSTALL_DIR}\n\nThis includes application.properties, mqtt.properties,\nkeepass.properties, all databases with users, FIDO keys\nand issued SmartCard certificates, and the CRL.${DB_NOTE}\n\nContinue?" \
+    20 65; then
   echo "Aborted." >&2
   exit 0
 fi
@@ -56,8 +64,8 @@ systemctl disable "$SERVICE_NAME" 2>/dev/null || true
 rm -f "$SERVICE_FILE"
 systemctl daemon-reload
 
-if [[ -f "$NGINX_CONF" ]]; then
-  rm -f "$NGINX_CONF"
+if [[ -f "$NGINX_CONF" || -f "$NGINX_WEBAUTHN" ]]; then
+  rm -f "$NGINX_CONF" "$NGINX_WEBAUTHN"
   nginx -t 2>/dev/null && systemctl reload nginx 2>/dev/null || true
 fi
 
@@ -71,7 +79,8 @@ rm -rf "$INSTALL_DIR"
 
 Removed:
   - systemd service (${SERVICE_NAME})
-  - nginx include (${NGINX_CONF}), if present
+  - nginx includes (${NGINX_CONF},
+    ${NGINX_WEBAUTHN}), if present
   - ${INSTALL_DIR}
 
 Kept: the 'phraselock' system user and the log

@@ -4,12 +4,11 @@
 #
 # Usage: link-latest-jar.sh [folder] [name]
 #   folder  default: /opt/phraselock/admin
-#   name    default: taken from the folder's JARs (plp-admin, plp-fido2, ...);
+#   name    default: taken from the folder's JARs (plp-admin, ...);
 #           must be given if the folder holds JARs of more than one program
 #
 # Examples:
 #   sudo ./link-latest-jar.sh                                  # plp-admin
-#   sudo ./link-latest-jar.sh /opt/phraselock/fido2            # plp-fido2
 #   sudo ./link-latest-jar.sh /opt/phraselock/admin plp-admin
 set -euo pipefail
 

@@ -7,9 +7,12 @@ import java.util.Set;
 
 public class Redis
 {
+  static final String HOST = "localhost";
+  static final int    PORT = 6379;
+
   public static void writePeerConfig(String peer, String config)
   {
-    try (Jedis jedis = new Jedis("localhost", 6379))
+    try (Jedis jedis = new Jedis(HOST, PORT))
     {
       // Set
       jedis.sadd(peer, config);
@@ -22,7 +25,7 @@ public class Redis
 
   public static Set<String> readPeerConfig(String peer)
   {
-    try (Jedis jedis = new Jedis("localhost", 6379))
+    try (Jedis jedis = new Jedis(HOST, PORT))
     {
       // Read
       Set<String> children = jedis.smembers(peer);

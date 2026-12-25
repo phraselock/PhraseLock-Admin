@@ -2,23 +2,20 @@ package plp.lib;
 
 import com.ipoxo.plcore.lib.Log;
 
-import java.nio.file.Path;
-import java.sql.*;
-import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
-import java.util.ArrayList;
+import java.sql.SQLException;
 import java.util.List;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
- * The persons: one entry each, with name and email only. What a person uses (SmartCard, KeePass)
- * is kept in SmartCardUserStore and KeePassUserStore and refers to the id here (column user_id).
+ * The persons: one entry each, with name and email only. What a person uses (SmartCard, KeePass, FIDO)
+ * is kept in tables of its own that refer to the id here.
  */
 public class UserStore
 {
-  private static final String DB_FILE = "users.db";
-  private static final DateTimeFormatter FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
-
-  private final String dbUrl;
+  /** Kinds of entries that can be assigned to a person. */
+  public static final String SMARTCARD = "smartcard";
+  public static final String KEEPASS   = "keepass";
 
   private static UserStore instance;
 
@@ -28,117 +25,97 @@ public class UserStore
     return instance;
   }
 
-  public record User(int id, String name, String email, String updatedAt) {}
-
-  private UserStore()
+  /** archivedAt: null if the person is not archived. */
+  public record User(int id, String name, String email, String updatedAt, String archivedAt)
   {
-    Path dbPath = ConfigPathResolver.resolve(DB_FILE, UserStore.class);
-    dbUrl = "jdbc:sqlite:" + dbPath.toAbsolutePath();
-    initTable();
-    Log.i("[UserStore] SQLite: " + dbPath.toAbsolutePath());
+    public boolean archived() { return archivedAt != null; }
   }
 
-  private void initTable()
+  /** Number of entries that belong to a person. */
+  public record References(int smartcards, int keepass, int fidoKeys)
   {
-    try (Connection conn = DriverManager.getConnection(dbUrl);
-         Statement stmt = conn.createStatement())
+    public boolean isEmpty() { return smartcards + keepass + fidoKeys == 0; }
+
+    /** For example "SmartCard, 2 KeePass users, 5 FIDO keys"; empty if there are none. */
+    public String text()
     {
-      // email is unique if there is one; NULL may occur more than once
-      stmt.execute("""
-        CREATE TABLE IF NOT EXISTS users (
-          id         INTEGER PRIMARY KEY AUTOINCREMENT,
-          name       TEXT NOT NULL,
-          email      TEXT UNIQUE COLLATE NOCASE,
-          created_at TEXT NOT NULL,
-          updated_at TEXT NOT NULL
-        )
-      """);
+      return Stream.of(count(smartcards, "SmartCard", "SmartCards"), count(keepass, "KeePass user", "KeePass users"),
+          count(fidoKeys, "FIDO key", "FIDO keys"))
+        .filter(s -> !s.isEmpty()).collect(Collectors.joining(", "));
     }
-    catch (Exception e) { Log.e("[UserStore] initTable: " + e.getMessage()); }
+
+    private static String count(int n, String one, String many)
+    {
+      return n == 0 ? "" : n + " " + (n == 1 ? one : many);
+    }
   }
+
+  private UserStore() {}
 
   /** Creates a user. Returns the row id, or -1 on error. */
   public int create(String name, String email)
   {
-    String now = LocalDateTime.now().format(FMT);
-    try (Connection conn = DriverManager.getConnection(dbUrl);
-         PreparedStatement ps = conn.prepareStatement(
-           "INSERT INTO users (name, email, created_at, updated_at) VALUES (?, ?, ?, ?) RETURNING id"))
-    {
-      ps.setString(1, name);
-      ps.setString(2, email == null || email.isBlank() ? null : email);
-      ps.setString(3, now);
-      ps.setString(4, now);
-      try (ResultSet rs = ps.executeQuery())
-      {
-        if (rs.next()) return rs.getInt(1);
-      }
-    }
-    catch (Exception e) { Log.e("[UserStore] create: " + e.getMessage()); }
-    return -1;
+    try { return db().createUser(name, email); }
+    catch (SQLException e) { Log.e("[UserStore] create: " + e.getMessage()); return -1; }
   }
 
   public boolean update(int id, String name, String email)
   {
-    try (Connection conn = DriverManager.getConnection(dbUrl);
-         PreparedStatement ps = conn.prepareStatement(
-           "UPDATE users SET name = ?, email = ?, updated_at = ? WHERE id = ?"))
-    {
-      ps.setString(1, name);
-      ps.setString(2, email == null || email.isBlank() ? null : email);
-      ps.setString(3, LocalDateTime.now().format(FMT));
-      ps.setInt(4, id);
-      return ps.executeUpdate() > 0;
-    }
-    catch (Exception e) { Log.e("[UserStore] update: " + e.getMessage()); return false; }
+    try { return db().updateUser(id, name, email); }
+    catch (SQLException e) { Log.e("[UserStore] update: " + e.getMessage()); return false; }
   }
 
+  /** All persons, the archived ones too. */
   public List<User> findAll()
   {
-    return query("ORDER BY name COLLATE NOCASE", null);
+    try { return db().findUsers(); }
+    catch (SQLException e) { Log.e("[UserStore] findAll: " + e.getMessage()); return List.of(); }
   }
 
   public User findById(int id)
   {
-    List<User> l = query("WHERE id = ?", id);
-    return l.isEmpty() ? null : l.get(0);
+    try { return db().findUserById(id); }
+    catch (SQLException e) { Log.e("[UserStore] findById: " + e.getMessage()); return null; }
   }
 
   public User findByEmail(String email)
   {
     if (email == null || email.isBlank()) return null;
-    List<User> l = query("WHERE email = ?", email);
-    return l.isEmpty() ? null : l.get(0);
+    try { return db().findUserByEmail(email); }
+    catch (SQLException e) { Log.e("[UserStore] findByEmail: " + e.getMessage()); return null; }
   }
 
-  public void deleteById(int id)
+  public References references(int id)
   {
-    try (Connection conn = DriverManager.getConnection(dbUrl);
-         PreparedStatement ps = conn.prepareStatement("DELETE FROM users WHERE id = ?"))
-    {
-      ps.setInt(1, id);
-      ps.executeUpdate();
-    }
-    catch (Exception e) { Log.e("[UserStore] deleteById: " + e.getMessage()); }
+    try { return db().references(id); }
+    catch (SQLException e) { Log.e("[UserStore] references: " + e.getMessage()); return new References(0, 0, 0); }
   }
 
-  private List<User> query(String where, Object param)
+  /**
+   * Hides the person and everything that belongs to it; nothing is deleted except the open registration code and the
+   * FIDO login sessions.
+   */
+  public boolean archive(int id)
   {
-    List<User> list = new ArrayList<>();
-    try (Connection conn = DriverManager.getConnection(dbUrl);
-         PreparedStatement ps = conn.prepareStatement("SELECT id, name, email, updated_at FROM users " + where))
-    {
-      if (param != null) ps.setObject(1, param);
-      try (ResultSet rs = ps.executeQuery())
-      {
-        while (rs.next())
-        {
-          String email = rs.getString("email");
-          list.add(new User(rs.getInt("id"), rs.getString("name"), email != null ? email : "", rs.getString("updated_at")));
-        }
-      }
-    }
-    catch (Exception e) { Log.e("[UserStore] query: " + e.getMessage()); }
-    return list;
+    try { return db().archiveUser(id); }
+    catch (SQLException e) { Log.e("[UserStore] archive: " + e.getMessage()); return false; }
+  }
+
+  public boolean restore(int id)
+  {
+    try { return db().restoreUser(id); }
+    catch (SQLException e) { Log.e("[UserStore] restore: " + e.getMessage()); return false; }
+  }
+
+  /** Deletes a person. The database refuses it while a SmartCard, KeePass user or FIDO key belongs to the person. */
+  public boolean deleteById(int id)
+  {
+    try { return db().deleteUser(id); }
+    catch (SQLException e) { Log.e("[UserStore] deleteById: " + e.getMessage()); return false; }
+  }
+
+  private static DB db()
+  {
+    return DBFactory.getInstance();
   }
 }
