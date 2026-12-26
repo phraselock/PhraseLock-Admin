@@ -2,21 +2,20 @@ package plp.ui;
 
 import org.json.JSONObject;
 import plp.config.Paths;
-
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
+import plp.lib.Found;
+import plp.lib.PeerConfigStore;
 
 import static j2html.TagCreator.*;
 
 /** Devices (phones) known to the sync services, with their stored public key. */
 public class KeePassDevicePage
 {
+  private static final String LIST = "device-list";
+
   /** Digits of a public key shown in the list. */
   private static final int KEY_SHOWN = 16;
 
-  public static String render(Visitor visitor, Map<String, Set<String>> peers)
+  public static String render(Visitor visitor, Found<PeerConfigStore.Peer> peers, String search)
   {
     return Page.render(visitor, "KeePass Devices", Paths.KEEPASS_DEVICE,
       text("Public keys of the phones that synchronized with this service. " +
@@ -24,59 +23,35 @@ public class KeePassDevicePage
         "(e.g. after reinstalling the app), the request is ignored. Delete the entry, " +
         "the service then requests the current key on the next sync. " +
         "The device ID is shown in the app under Setup."),
-      "function filterDevices(){\n" +
-      "  var q=document.getElementById('device-search').value.toLowerCase();\n" +
-      "  document.querySelectorAll('#device-list .row').forEach(function(tr){\n" +
-      "    tr.style.display=tr.dataset.peer.toLowerCase().includes(q)?'':'none';\n" +
-      "  });\n" +
-      "}\n",
-
+      null,
       div().withStyle("margin-top:16px;").with(
-        Page.searchField("device-search", "Search device ID…", "filterDevices()")
+        Page.searchField(Paths.KEEPASS_DEVICE, Paths.PARAM_SEARCH, search, "Search device ID…", LIST)
       ),
-      div().withId("device-list").withClass("group").with(
-        peers.isEmpty()
-          ? p("No devices yet.").withClass("empty")
-          : each(peers.entrySet(), entry -> div().withClass("row")
-              .attr("data-peer", entry.getKey())
-              .with(Page.rowStart("device-mobile", entry.getKey(),
-                each(keysOf(entry.getValue()), key -> span("Public key (x) " + key).withClass("mono"))))
-              .with(
-                form().withMethod("post").withAction(Paths.KEEPASS_DEVICE_DELETE).with(
-                  input().withType("hidden").withName("peer").withValue(entry.getKey()),
-                  button("Delete").withType("submit").withClass("button small danger")
-                    .attr("onclick", "return confirm('Delete the key of device " + Page.esc(entry.getKey()) + "?')")
-                )
-              ))
+      div().withClass("group").with(
+        Page.results(LIST, peers, search, text("No devices yet."), peer -> div().withClass("row")
+          .with(Page.rowStart("device-mobile", peer.peer(), span("Public key (x) " + keyOf(peer.config())).withClass("mono")))
+          .with(
+            form().withMethod("post").withAction(Paths.KEEPASS_DEVICE_DELETE).with(
+              input().withType("hidden").withName("peer").withValue(peer.peer()),
+              button("Delete").withType("submit").withClass("button small danger")
+                .attr("data-confirm", "Delete the key of device " + peer.peer() + "?")
+            )
+          ))
       )
     );
   }
 
-  /** Start of publ_x of each stored config. */
-  private static List<String> keysOf(Set<String> configs)
+  /** Start of publ_x of the stored config. */
+  private static String keyOf(String config)
   {
-    List<String> keys = new ArrayList<>();
-    if (configs == null)
+    try
     {
-      return keys;
+      String x = new JSONObject(config).optString("publ_x", "");
+      return x.length() > KEY_SHOWN ? x.substring(0, KEY_SHOWN) + "…" : x;
     }
-    for (String config : configs)
+    catch (Exception e)
     {
-      try
-      {
-        String x = new JSONObject(config).optString("publ_x", "");
-        keys.add(x.length() > KEY_SHOWN ? x.substring(0, KEY_SHOWN) + "…" : x);
-      }
-      catch (Exception e)
-      {
-        keys.add("(unreadable)");
-      }
+      return "(unreadable)";
     }
-    return keys;
-  }
-
-  private static String esc(String s)
-  {
-    return s.replace("\\", "\\\\").replace("\"", "\\\"").replace("'", "\\'");
   }
 }

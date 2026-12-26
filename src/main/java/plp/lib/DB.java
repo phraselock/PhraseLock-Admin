@@ -3,7 +3,6 @@ package plp.lib;
 import java.sql.SQLException;
 import java.util.Date;
 import java.util.List;
-import java.util.Map;
 
 /**
  * All accesses of plp-admin to its database, without any SQL. DBSqlite implements them for SQLite.
@@ -24,8 +23,9 @@ public interface DB
   int createUser(String name, String email) throws SQLException;
   boolean updateUser(int id, String name, String email) throws SQLException;
 
-  /** All persons sorted by name, the archived ones too. */
-  List<UserStore.User> findUsers() throws SQLException;
+  /** Persons sorted by name. The search methods here ignore upper and lower case, an empty search finds everything. */
+  Found<UserStore.Listed> searchUsers(String search, boolean archived, int limit) throws SQLException;
+  int countArchivedUsers() throws SQLException;
   UserStore.User findUserById(int id) throws SQLException;
   UserStore.User findUserByEmail(String email) throws SQLException;
   UserStore.References references(int userId) throws SQLException;
@@ -42,7 +42,10 @@ public interface DB
 
   /** Inserts (id 0) or updates an entry. Returns the id, or -1 if there is no entry with this id. */
   int saveSmartCard(int id, String name, String username, String email, String domain) throws SQLException;
-  List<SmartCardUserStore.User> findSmartCards() throws SQLException;
+
+  /** Sorted by name, without the SmartCards of archived persons. unassigned: only those that belong to nobody. */
+  Found<SmartCardUserStore.User> searchSmartCards(String search, boolean unassigned, int limit) throws SQLException;
+  List<SmartCardUserStore.User> findSmartCardsByUser(int userId) throws SQLException;
   SmartCardUserStore.User findSmartCardById(int id) throws SQLException;
   SmartCardUserStore.User findSmartCardByUsername(String username) throws SQLException;
   boolean assignSmartCard(int id, Integer userId) throws SQLException;
@@ -78,7 +81,11 @@ public interface DB
 
   /** Inserts (id 0) or updates an entry. Returns the id, or -1 if there is no entry with this id. */
   int saveKeePassUser(int id, String name, String email, String qrLabel, String tags) throws SQLException;
-  List<KeePassUserStore.User> findKeePassUsers() throws SQLException;
+
+  /** Sorted by name, without the entries of archived persons. unassigned: only those that belong to nobody. */
+  Found<KeePassUserStore.User> searchKeePassUsers(String search, boolean unassigned, int limit) throws SQLException;
+  List<KeePassUserStore.User> findKeePassUsersByUser(int userId) throws SQLException;
+  KeePassUserStore.User findKeePassUserByEmail(String email) throws SQLException;
   KeePassUserStore.User findKeePassUserById(int id) throws SQLException;
   boolean assignKeePassUser(int id, Integer userId) throws SQLException;
   boolean deleteKeePassUser(int id) throws SQLException;
@@ -87,13 +94,15 @@ public interface DB
 
   void writePeerConfig(String peer, String config) throws SQLException;
   String readPeerConfig(String peer) throws SQLException;
-  Map<String, String> listPeerConfigs() throws SQLException;
+
+  /** Sorted by peer. */
+  Found<PeerConfigStore.Peer> searchPeerConfigs(String search, int limit) throws SQLException;
   void deletePeerConfig(String peer) throws SQLException;
 
   // ── FIDO: WebAuthn user ID and registration code of a person (PendingUserDao) ──
 
-  /** All persons sorted by name, also those without a code and the archived ones. */
-  List<PendingUserDao.PendingUser> findPendingUsers() throws SQLException;
+  /** Persons sorted by name, also those without a code, but not the archived ones. */
+  Found<PendingUserDao.PendingUser> searchPendingUsers(String search, int limit) throws SQLException;
   PendingUserDao.PendingUser findPendingUserById(int userId) throws SQLException;
   PendingUserDao.PendingUser findPendingUserByEmail(String email) throws SQLException;
 

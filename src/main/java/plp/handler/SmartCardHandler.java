@@ -49,9 +49,12 @@ public class SmartCardHandler
       List<SmartCardCertStore.Cert> certs = selected != null
         ? SmartCardCertStore.getInstance().findByUsername(selected.username()) : List.of();
 
+      String search = UserHandler.searchParam(ctx, Paths.PARAM_SEARCH);
+
       ctx.contentType(Page.CONTENT_TYPE);
-      ctx.result(SmartCardPage.render(LoginHandler.visitor(ctx), SmartCardUserStore.getInstance().findAll(), selected, loadDefaultDomain(), certs,
-        SmartCardConfig.tokenTtlMinutes(), UserStore.getInstance().findAll(), ctx.queryParam(Paths.PARAM_ERROR)));
+      ctx.result(SmartCardPage.render(LoginHandler.visitor(ctx), SmartCardUserStore.getInstance().search(search), search, selected,
+        selected != null ? UserHandler.person(selected.userId()) : null, loadDefaultDomain(), certs,
+        SmartCardConfig.tokenTtlMinutes(), ctx.queryParam(Paths.PARAM_ERROR)));
     });
 
     // ── Save ──────────────────────────────────────────────────────────────────

@@ -33,8 +33,7 @@ public class Nav
       Page.groupTitle("Tools"),
       nav().withClass("nav").with(
         item(Paths.KEEPASS_DEVICE, "device-mobile", "KeePass Devices", currentPath),
-        button(Icon.of("key"), text("UUID Generator")).withType("button").withClass("row")
-          .attr("onclick", "openUuidModal()")
+        button(Icon.of("key"), text("UUID Generator")).withType("button").withClass("row").withId("uuid-open")
       ),
       LoginHandler.isLoginRequired()
         ? div().withClass("nav sign-out").with(
@@ -48,47 +47,15 @@ public class Nav
         div().withClass("group pad").with(
           div().withClass("head").with(
             h2("UUID Generator"),
-            button(Icon.of("x")).withType("button").withClass("close")
-              .attr("aria-label", "Close").attr("onclick", "closeUuidModal()")
+            button(Icon.of("x")).withType("button").withClass("close").attr("aria-label", "Close")
           ),
           div().withId("uuid-display").withClass("value mono"),
           div().withClass("actions").with(
-            button("Generate").withType("button").withClass("button main")
-              .attr("onclick", "newUuid()"),
+            button("Generate").withType("button").withId("uuid-new").withClass("button main"),
             button("Copy").withId("uuid-copy-btn").withType("button").withClass("button")
-              .attr("onclick", "copyUuid()")
           )
         )
-      ),
-
-      // ── Modal JS ────────────────────────────────────────────────────────
-      script(rawHtml(
-        "function openUuidModal(){" +
-        "  newUuid();" +
-        "  document.getElementById('uuid-modal').style.display='flex';" +
-        "}" +
-        "function closeUuidModal(){" +
-        "  document.getElementById('uuid-modal').style.display='none';" +
-        "}" +
-        "function newUuid(){" +
-        "  document.getElementById('uuid-display').textContent=crypto.randomUUID();" +
-        "  document.getElementById('uuid-copy-btn').textContent='Copy';" +
-        "}" +
-        "function copyUuid(){" +
-        "  var uuid=document.getElementById('uuid-display').textContent;" +
-        "  navigator.clipboard.writeText(uuid).then(function(){" +
-        "    var btn=document.getElementById('uuid-copy-btn');" +
-        "    btn.textContent='Copied!';" +
-        "    setTimeout(function(){btn.textContent='Copy';},2000);" +
-        "  });" +
-        "}" +
-        "document.addEventListener('keydown',function(e){" +
-        "  if(e.key==='Escape')closeUuidModal();" +
-        "});" +
-        "document.getElementById('uuid-modal').addEventListener('click',function(e){" +
-        "  if(e.target===this)closeUuidModal();" +
-        "});"
-      ))
+      )
     );
   }
 

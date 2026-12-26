@@ -83,8 +83,8 @@ public final class ConfigKeys
   public static final String DEFAULT_ADMIN_LOGIN_TOKEN                = "true";
   public static final String DEFAULT_JETTY_MIN_THREADS                = "2";
   public static final String DEFAULT_JETTY_MAX_THREADS                = "10";
-  public static final String DEFAULT_CA_DIRECTORY                     = "./certs/CA";
-  public static final String DEFAULT_PL_CORE_URL                      = "http://127.0.0.1:7071";
+  public static final String DEFAULT_CA_DIRECTORY                     = "./certs/CA/service";
+  public static final String DEFAULT_PL_CORE_URL                      = "https://phraselock.net";
   public static final String DEFAULT_WEBAUTHN_ENABLED                 = "true";
   public static final String DEFAULT_WEBAUTHN_SIGNCOUNT_CHECK         = "true";
   public static final String DEFAULT_BES_KEEPASS_ENABLED              = "true";
@@ -94,8 +94,8 @@ public final class ConfigKeys
   public static final String DEFAULT_CARD_TOKEN_TTL_MINUTES           = "15";
   public static final String DEFAULT_CARD_TOKEN_SINGLEUSE             = "false";
   public static final String DEFAULT_CARD_KEY_DELETE_AFTER_ENROLLMENT = "false";
-  public static final String DEFAULT_KEEPALIVE_SECONDS                = "60";
-  public static final String DEFAULT_CONNECT_RETRY_SECONDS            = "30";
+  public static final String DEFAULT_KEEPALIVE_SECONDS                = "45";
+  public static final String DEFAULT_CONNECT_RETRY_SECONDS            = "5";
 
   private ConfigKeys() {}
 }

@@ -73,6 +73,11 @@ shadowJar {
 
 test {
     useJUnitPlatform()
+    // not the project folder: it holds the database and the configuration of a local plp-admin
+    workingDir = temporaryDir
+    // every test class starts its own plp-admin
+    maxParallelForks = Math.max(1, Runtime.runtime.availableProcessors().intdiv(2))
+    testLogging { events 'failed', 'skipped' }
 }
 
 tasks.withType(JavaCompile) {

@@ -10,7 +10,9 @@ import plp.lib.AdminSessionDao;
 import plp.ui.ConfigPage;
 import plp.ui.Page;
 
+import java.io.InputStream;
 import java.io.StringReader;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -20,6 +22,9 @@ import java.util.Properties;
 public class ConfigHandler
 {
   private static final String DOMAIN = "[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)*";
+
+  /** Parts of the values that the bundled files contain as an example. */
+  private static final List<String> PLACEHOLDERS = List.of("<", "changeme", "/path/to/", "/your/");
 
   private static final int    MAX_PORT     = 65535;
   private static final String KEY_PATTERN  = "[0-9a-fA-F]{64}";
@@ -40,7 +45,7 @@ public class ConfigHandler
       ctx.contentType(Page.CONTENT_TYPE);
       ctx.result(ConfigPage.renderEditor(
         LoginHandler.visitor(ctx), "Application", ConfigKeys.APPLICATION_PROPERTIES, Paths.APPLICATION_CONFIG, Paths.APPLICATION_CONFIG,
-        readFile(ConfigKeys.APPLICATION_PROPERTIES), List.of(), false));
+        readFile(ConfigKeys.APPLICATION_PROPERTIES), List.of(), exists(ConfigKeys.APPLICATION_PROPERTIES), false));
     });
 
     config.routes.post(Paths.APPLICATION_CONFIG, ctx ->
@@ -60,7 +65,7 @@ public class ConfigHandler
       ctx.contentType(Page.CONTENT_TYPE);
       ctx.result(ConfigPage.renderEditor(
         LoginHandler.visitor(ctx), "Application", ConfigKeys.APPLICATION_PROPERTIES, Paths.APPLICATION_CONFIG, Paths.APPLICATION_CONFIG,
-        content != null ? content : "", w, saved));
+        content != null ? content : "", w, true, saved));
     });
 
     // ── keepass.properties ────────────────────────────────────────────────
@@ -70,7 +75,7 @@ public class ConfigHandler
       ctx.contentType(Page.CONTENT_TYPE);
       ctx.result(ConfigPage.renderEditor(
         LoginHandler.visitor(ctx), "KeePass", ConfigKeys.KEEPASS_PROPERTIES, Paths.KEEPASS_CONFIG, Paths.KEEPASS_CONFIG,
-        readFile(ConfigKeys.KEEPASS_PROPERTIES), List.of(), false));
+        readFile(ConfigKeys.KEEPASS_PROPERTIES), List.of(), exists(ConfigKeys.KEEPASS_PROPERTIES), false));
     });
 
     config.routes.post(Paths.KEEPASS_CONFIG, ctx ->
@@ -90,7 +95,7 @@ public class ConfigHandler
       ctx.contentType(Page.CONTENT_TYPE);
       ctx.result(ConfigPage.renderEditor(
         LoginHandler.visitor(ctx), "KeePass", ConfigKeys.KEEPASS_PROPERTIES, Paths.KEEPASS_CONFIG, Paths.KEEPASS_CONFIG,
-        content != null ? content : "", w, saved));
+        content != null ? content : "", w, true, saved));
     });
 
     // ── smartcard.properties ──────────────────────────────────────────────
@@ -100,7 +105,7 @@ public class ConfigHandler
       ctx.contentType(Page.CONTENT_TYPE);
       ctx.result(ConfigPage.renderEditor(
         LoginHandler.visitor(ctx), "SmartCard", ConfigKeys.SMARTCARD_PROPERTIES, Paths.SMARTCARD_CONFIG, Paths.SMARTCARD_CONFIG,
-        readFile(ConfigKeys.SMARTCARD_PROPERTIES), List.of(), false));
+        readFile(ConfigKeys.SMARTCARD_PROPERTIES), List.of(), exists(ConfigKeys.SMARTCARD_PROPERTIES), false));
     });
 
     config.routes.post(Paths.SMARTCARD_CONFIG, ctx ->
@@ -120,7 +125,7 @@ public class ConfigHandler
       ctx.contentType(Page.CONTENT_TYPE);
       ctx.result(ConfigPage.renderEditor(
         LoginHandler.visitor(ctx), "SmartCard", ConfigKeys.SMARTCARD_PROPERTIES, Paths.SMARTCARD_CONFIG, Paths.SMARTCARD_CONFIG,
-        content != null ? content : "", w, saved));
+        content != null ? content : "", w, true, saved));
     });
 
     // ── mqtt.properties ───────────────────────────────────────────────────
@@ -130,7 +135,7 @@ public class ConfigHandler
       ctx.contentType(Page.CONTENT_TYPE);
       ctx.result(ConfigPage.renderEditor(
         LoginHandler.visitor(ctx), "MQTT", ConfigKeys.MQTT_PROPERTIES, Paths.MQTT_CONFIG, Paths.MQTT_CONFIG,
-        readFile(ConfigKeys.MQTT_PROPERTIES), List.of(), false));
+        readFile(ConfigKeys.MQTT_PROPERTIES), List.of(), exists(ConfigKeys.MQTT_PROPERTIES), false));
     });
 
     config.routes.post(Paths.MQTT_CONFIG, ctx ->
@@ -150,18 +155,28 @@ public class ConfigHandler
       ctx.contentType(Page.CONTENT_TYPE);
       ctx.result(ConfigPage.renderEditor(
         LoginHandler.visitor(ctx), "MQTT", ConfigKeys.MQTT_PROPERTIES, Paths.MQTT_CONFIG, Paths.MQTT_CONFIG,
-        content != null ? content : "", w, saved));
+        content != null ? content : "", w, true, saved));
     });
   }
 
   // ── File I/O ──────────────────────────────────────────────────────────────
 
+  private static boolean exists(String filename)
+  {
+    return Files.exists(ConfigPathResolver.resolve(filename, ConfigHandler.class));
+  }
+
+  /** The file, or the defaults bundled in the JAR as long as it does not exist: these are the values in use then. */
   private String readFile(String filename)
   {
     Path path = ConfigPathResolver.resolve(filename, ConfigHandler.class);
     try
     {
       if (Files.exists(path)) return Files.readString(path);
+      try (InputStream in = ConfigHandler.class.getResourceAsStream("/" + filename))
+      {
+        if (in != null) return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+      }
     }
     catch (Exception e) { Log.e("[ConfigHandler] Read failed: " + e.getMessage()); }
     return "";
@@ -185,6 +200,17 @@ public class ConfigHandler
   }
 
   // ── Validation ────────────────────────────────────────────────────────────
+
+  private static boolean isPlaceholder(Properties p, String key)
+  {
+    String value = p.getProperty(key, "");
+    return PLACEHOLDERS.stream().anyMatch(value::contains);
+  }
+
+  private static boolean isMissing(Properties p, String key)
+  {
+    return p.getProperty(key, "").isBlank() || isPlaceholder(p, key);
+  }
 
   private List<String> validateApplication(Properties p)
   {
@@ -227,8 +253,7 @@ public class ConfigHandler
     if (caDir.isBlank())
       w.add(ConfigKeys.CA_DIRECTORY + ": not configured");
 
-    String jwt = p.getProperty(ConfigKeys.PL_CORE_JWT, "").trim();
-    if (jwt.isBlank() || jwt.contains("<"))
+    if (isMissing(p, ConfigKeys.PL_CORE_JWT))
       w.add(ConfigKeys.PL_CORE_JWT + ": not configured");
 
     String pubX = p.getProperty(ConfigKeys.PL_CORE_JWT_EC_PUB_X, "").trim();
@@ -243,12 +268,10 @@ public class ConfigHandler
   {
     List<String> w = new ArrayList<>();
 
-    String file = p.getProperty(ConfigKeys.KEEPASS_FILE, "").trim();
-    if (file.isBlank() || file.contains("<") || file.contains("your"))
+    if (isMissing(p, ConfigKeys.KEEPASS_FILE))
       w.add(ConfigKeys.KEEPASS_FILE + ": not configured");
 
-    String password = p.getProperty(ConfigKeys.KEEPASS_PASSWORD, "").trim();
-    if (password.isBlank() || password.contains("<"))
+    if (isMissing(p, ConfigKeys.KEEPASS_PASSWORD))
       w.add(ConfigKeys.KEEPASS_PASSWORD + ": not configured");
 
     String uuid = p.getProperty(ConfigKeys.SERVICE_UUID, "").trim();
@@ -265,6 +288,10 @@ public class ConfigHandler
     String caCert = p.getProperty(ConfigKeys.CA_CERT, "").trim();
     if (caCert.isBlank())
       w.add(ConfigKeys.CA_CERT + ": CA certificate path not configured");
+
+    String caKey = p.getProperty(ConfigKeys.CA_KEY, "").trim();
+    if (caKey.isBlank())
+      w.add(ConfigKeys.CA_KEY + ": CA key path not configured");
 
     String domain = p.getProperty(ConfigKeys.CARD_DOMAIN, "").trim();
     if (domain.isBlank())
@@ -286,8 +313,12 @@ public class ConfigHandler
     List<String> w = new ArrayList<>();
 
     String url = p.getProperty(ConfigKeys.BROKER_URL, "").trim();
-    if (url.isBlank() || url.contains("<") || url.contains("your"))
+    if (isMissing(p, ConfigKeys.BROKER_URL))
       w.add(ConfigKeys.BROKER_URL + ": not configured");
+
+    // both empty: the broker is used without a login
+    for (String key : List.of(ConfigKeys.AUTH_USERNAME, ConfigKeys.AUTH_PASSWORD))
+      if (isPlaceholder(p, key)) w.add(key + ": not configured");
 
     String xpubl = p.getProperty(ConfigKeys.BES_ID_XPUBL, "").trim();
     String ypubl = p.getProperty(ConfigKeys.BES_ID_YPUBL, "").trim();
@@ -302,9 +333,9 @@ public class ConfigHandler
 
     if (url.startsWith("ssl://"))
     {
-      if (p.getProperty(ConfigKeys.TLS_CLIENT_CERT, "").trim().isBlank())
+      if (isMissing(p, ConfigKeys.TLS_CLIENT_CERT))
         w.add("SSL connection: tls.client.cert is missing");
-      if (p.getProperty(ConfigKeys.TLS_CLIENT_KEY, "").trim().isBlank())
+      if (isMissing(p, ConfigKeys.TLS_CLIENT_KEY))
         w.add("SSL connection: tls.client.key is missing");
     }
 

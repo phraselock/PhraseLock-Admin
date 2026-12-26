@@ -4,6 +4,7 @@ import j2html.tags.DomContent;
 import plp.config.AppConfig;
 import plp.config.Paths;
 import plp.lib.CredentialDao;
+import plp.lib.Found;
 import plp.lib.PendingUserDao;
 
 import java.util.List;
@@ -17,34 +18,36 @@ public class FidoPage
   public static final String BACK_USER = "user";
   public static final String BACK_LIST = "list";
 
+  private static final String SCRIPT = "fido.js";
+  private static final String LIST   = "fido-list";
+
   // ── Pages ─────────────────────────────────────────────────────────────────
 
-  public static String renderUsers(Visitor visitor, List<PendingUserDao.PendingUser> users, String error)
+  public static String renderUsers(Visitor visitor, Found<PendingUserDao.PendingUser> users, String search, String error)
   {
     return Page.render(visitor, "FIDO Keys", Paths.FIDO,
       each(text("Who may register a key, and the registration codes."),
-        AppConfig.isWebAuthnEnabled() ? each(text(" Registration page: "), registerLink(visitor)) : text("")), JS,
-      Page.errorNote(ErrorCode.of(error)), usersCard(users.stream().filter(u -> !u.archived()).toList()));
+        AppConfig.isWebAuthnEnabled() ? each(text(" Registration page: "), registerLink(visitor)) : text("")), null,
+      Page.errorNote(ErrorCode.of(error)), usersCard(users, search));
   }
 
   public static String renderUser(Visitor visitor, PendingUserDao.PendingUser u, List<CredentialDao.CredentialSummary> credentials)
   {
     return Page.render(visitor, "FIDO Keys", Paths.FIDO,
       span(a("← All users").withHref(Paths.FIDO).withClass("link"), text(" · User: "),
-        a(u.name()).withHref(Paths.select(Paths.USER, u.id())).withClass("link"), text(u.archived() ? " (archived)" : "")), JS,
+        a(u.name()).withHref(Paths.select(Paths.USER, u.id())).withClass("link"), text(u.archived() ? " (archived)" : "")), SCRIPT,
       credentialsCard(u, credentials));
   }
 
   // ── User list ─────────────────────────────────────────────────────────────
 
-  private static DomContent usersCard(List<PendingUserDao.PendingUser> users)
+  private static DomContent usersCard(Found<PendingUserDao.PendingUser> users, String search)
   {
     return div(
-      Page.searchField("fido-search", "Search name or email…", "filterUsers()"),
-      div().withId("fido-list").withClass("group").with(
-        users.isEmpty()
-          ? p(text("No users yet. Create them on the page "), a("Users").withHref(Paths.USER).withClass("link"), text(".")).withClass("empty")
-          : each(users, FidoPage::userRow)
+      Page.searchField(Paths.FIDO, Paths.PARAM_SEARCH, search, "Search name or email…", LIST),
+      div().withClass("group").with(
+        Page.results(LIST, users, search,
+          each(text("No users yet. Create them on the page "), a("Users").withHref(Paths.USER).withClass("link"), text(".")), FidoPage::userRow)
       )
     );
   }
@@ -99,8 +102,7 @@ public class FidoPage
       td(formatDate(c.createdAt())).withClass("date"),
       td(span().withClass("actions").with(
         button("Edit").withType("button")
-          .withClass("button small btn-edit")
-          .attr("onclick", "startEdit(this)"),
+          .withClass("button small btn-edit"),
         span().withClass("edit-actions").attr("hidden", "").with(
           form()
             .withAction(Paths.FIDO_KEY_RENAME)
@@ -113,13 +115,12 @@ public class FidoPage
               button("Save").withType("submit").withClass("button small main")
             ),
           button("Cancel").withType("button")
-            .withClass("button small")
-            .attr("onclick", "cancelEdit(this)")
+            .withClass("button small btn-cancel")
         ),
         form()
           .withAction(Paths.FIDO_KEY_DELETE)
           .withMethod("post")
-          .attr("onsubmit", "return confirm('Delete this key?')")
+          .attr("data-confirm", "Delete this key?")
           .with(
             input().withType("hidden").withName("id").withValue(String.valueOf(c.id())),
             input().withType("hidden").withName("user").withValue(String.valueOf(u.id())),
@@ -184,35 +185,4 @@ public class FidoPage
       .withZone(java.time.ZoneId.systemDefault())
       .format(java.time.Instant.ofEpochSecond(epochSeconds));
   }
-
-  private static final String JS =
-    // full-text search — filters the user list
-    "function filterUsers(){" +
-    "  var q=document.getElementById('fido-search').value.toLowerCase();" +
-    "  document.querySelectorAll('#fido-list .row').forEach(function(r){" +
-    "    r.style.display=r.textContent.toLowerCase().includes(q)?'':'none';" +
-    "  });" +
-    "}" +
-    // inline display-name edit
-    "function setEdit(row,on){" +
-    "  row.querySelector('.dn-text').hidden=on;" +
-    "  row.querySelector('.dn-input').hidden=!on;" +
-    "  row.querySelector('.btn-edit').hidden=on;" +
-    "  row.querySelector('.edit-actions').hidden=!on;" +
-    "}" +
-    "function startEdit(btn){" +
-    "  setEdit(btn.closest('tr'),true);" +
-    "}" +
-    "function cancelEdit(btn){" +
-    "  var row=btn.closest('tr');" +
-    "  row.querySelector('.dn-input').value=row.querySelector('.dn-text').textContent.trim();" +
-    "  setEdit(row,false);" +
-    "}" +
-    // copy visible input value into hidden field before rename form submits
-    "document.querySelectorAll('.form-rename').forEach(function(f){" +
-    "  f.addEventListener('submit',function(){" +
-    "    f.querySelector('.dn-value').value=" +
-    "      f.closest('tr').querySelector('.dn-input').value.trim();" +
-    "  });" +
-    "});";
 }

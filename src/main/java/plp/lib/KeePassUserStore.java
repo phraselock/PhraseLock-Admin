@@ -27,10 +27,31 @@ public class KeePassUserStore
     catch (SQLException e) { Log.e("[KeePassUserStore] upsert: " + e.getMessage()); return -1; }
   }
 
-  public List<User> findAll()
+  /** The first entries that match, sorted by name, without those of archived persons. */
+  public Found<User> search(String search)
   {
-    try { return db().findKeePassUsers(); }
-    catch (SQLException e) { Log.e("[KeePassUserStore] findAll: " + e.getMessage()); return List.of(); }
+    try { return db().searchKeePassUsers(search, false, Found.LIST_LIMIT); }
+    catch (SQLException e) { Log.e("[KeePassUserStore] search: " + e.getMessage()); return Found.none(); }
+  }
+
+  /** The first entries that match and belong to nobody. */
+  public Found<User> searchUnassigned(String search)
+  {
+    try { return db().searchKeePassUsers(search, true, Found.SELECT_LIMIT); }
+    catch (SQLException e) { Log.e("[KeePassUserStore] search: " + e.getMessage()); return Found.none(); }
+  }
+
+  /** The entries of a person. */
+  public List<User> findByUser(int userId)
+  {
+    try { return db().findKeePassUsersByUser(userId); }
+    catch (SQLException e) { Log.e("[KeePassUserStore] findByUser: " + e.getMessage()); return List.of(); }
+  }
+
+  public User findByEmail(String email)
+  {
+    try { return db().findKeePassUserByEmail(email); }
+    catch (SQLException e) { Log.e("[KeePassUserStore] findByEmail: " + e.getMessage()); return null; }
   }
 
   public User findById(int id)

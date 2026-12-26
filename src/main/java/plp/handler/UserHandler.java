@@ -30,11 +30,24 @@ public class UserHandler
       ctx.contentType(Page.CONTENT_TYPE);
       UserStore.User selected = UserStore.getInstance().findById(intParam(ctx.queryParam(Paths.PARAM_SELECT)));
       PendingUserDao.PendingUser fido = selected != null ? PendingUserDao.findById(selected.id()) : null;
-      ctx.result(UserPage.render(LoginHandler.visitor(ctx), UserStore.getInstance().findAll(), selected,
-        SmartCardUserStore.getInstance().findAll(), KeePassUserStore.getInstance().findAll(),
+      boolean archived = "1".equals(ctx.queryParam(Paths.PARAM_ARCHIVED)) || selected != null && selected.archived();
+      String  search   = searchParam(ctx, Paths.PARAM_SEARCH);
+
+      UserPage.Assignable<SmartCardUserStore.User> smartcards = null;
+      UserPage.Assignable<KeePassUserStore.User>   keepass    = null;
+      if (selected != null)
+      {
+        String s = searchParam(ctx, UserStore.SMARTCARD);
+        String k = searchParam(ctx, UserStore.KEEPASS);
+        smartcards = new UserPage.Assignable<>(SmartCardUserStore.getInstance().findByUser(selected.id()),
+          SmartCardUserStore.getInstance().searchUnassigned(s), s);
+        keepass    = new UserPage.Assignable<>(KeePassUserStore.getInstance().findByUser(selected.id()),
+          KeePassUserStore.getInstance().searchUnassigned(k), k);
+      }
+      ctx.result(UserPage.render(LoginHandler.visitor(ctx), UserStore.getInstance().search(search, archived), search, selected,
+        UserStore.getInstance().countArchived(), archived, smartcards, keepass,
         fido, fido != null ? CredentialDao.findByUserId(fido.userId()) : List.of(),
-        selected != null ? activeCertificates(selected.id()) : 0,
-        "1".equals(ctx.queryParam(Paths.PARAM_ARCHIVED)), ctx.queryParam(Paths.PARAM_ERROR)));
+        smartcards != null ? activeCertificates(smartcards.own()) : 0, ctx.queryParam(Paths.PARAM_ERROR)));
     });
 
     // ── Save: name and email of a person ────────────────────────────────────
@@ -164,13 +177,24 @@ public class UserHandler
 
   // ── Helpers ───────────────────────────────────────────────────────────────
 
-  /** Active certificates of all SmartCards of a person. */
-  private static int activeCertificates(int userId)
+  private static int activeCertificates(List<SmartCardUserStore.User> smartcards)
   {
-    return (int) SmartCardUserStore.getInstance().findAll().stream()
-      .filter(e -> e.userId() != null && e.userId() == userId)
+    return (int) smartcards.stream()
       .flatMap(e -> SmartCardCertStore.getInstance().findByUsername(e.username()).stream())
       .filter(c -> SmartCardCertStore.ACTIVE.equals(c.status())).count();
+  }
+
+  /** Person an entry belongs to, null if it is not assigned. */
+  static UserStore.User person(Integer userId)
+  {
+    return userId != null ? UserStore.getInstance().findById(userId) : null;
+  }
+
+  /** Text of a search field, empty if there is none. */
+  static String searchParam(Context ctx, String param)
+  {
+    String search = ctx.queryParam(param);
+    return search != null ? search.trim() : "";
   }
 
   private static Integer owner(String type, int id)

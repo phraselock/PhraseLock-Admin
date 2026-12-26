@@ -1,6 +1,7 @@
 package plp.lib;
 
 import com.ipoxo.plcore.lib.Log;
+import org.sqlite.Function;
 import org.sqlite.SQLiteConfig;
 
 import java.io.IOException;
@@ -16,8 +17,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
-import java.util.Map;
-import java.util.TreeMap;
+import java.util.Locale;
 
 /**
  * The database as a SQLite file. All SQL of plp-admin is here, in db/phraselock.sql (tables) and in DBImport (reads the
@@ -182,6 +182,42 @@ public final class DBSqlite implements DB
     return l.isEmpty() ? null : l.get(0);
   }
 
+  /** SQL function CONTAINS_TEXT(text, search): LIKE of SQLite distinguishes upper and lower case of umlauts. */
+  private static final class ContainsText extends Function
+  {
+    private static final String NAME = "CONTAINS_TEXT";
+
+    @Override
+    protected void xFunc() throws SQLException
+    {
+      result(value_text(0).toLowerCase(Locale.ROOT).contains(value_text(1).toLowerCase(Locale.ROOT)) ? 1 : 0);
+    }
+  }
+
+  /** For a statement with CONTAINS_TEXT, LIMIT and the column total: COUNT(*) OVER (), the number without the limit. */
+  private <T> Found<T> search(Mapper<T> mapper, String sql, Object... params) throws SQLException
+  {
+    try (Connection conn = open())
+    {
+      Function.create(conn, ContainsText.NAME, new ContainsText());
+      List<T> result = new ArrayList<>();
+      int total = 0;
+      try (PreparedStatement ps = conn.prepareStatement(sql))
+      {
+        for (int i = 0; i < params.length; i++) ps.setObject(i + 1, params[i]);
+        try (ResultSet rs = ps.executeQuery())
+        {
+          while (rs.next())
+          {
+            total = rs.getInt("total");
+            result.add(mapper.map(rs));
+          }
+        }
+      }
+      return new Found<>(result, total);
+    }
+  }
+
   /** Returns true if at least one row was changed. */
   private boolean update(String sql, Object... params) throws SQLException
   {
@@ -239,9 +275,25 @@ public final class DBSqlite implements DB
   }
 
   @Override
-  public List<UserStore.User> findUsers() throws SQLException
+  public Found<UserStore.Listed> searchUsers(String search, boolean archived, int limit) throws SQLException
   {
-    return list(DBSqlite::user, USER + "ORDER BY name COLLATE NOCASE");
+    return search(rs -> new UserStore.Listed(user(rs), new UserStore.References(rs.getInt("smartcards"), rs.getInt("keepass"), rs.getInt("fido_keys"))), """
+      SELECT u.id, u.name, u.email, u.updated_at, u.archived_at, u.admin, COUNT(*) OVER () AS total,
+             COALESCE(s.n, 0) AS smartcards, COALESCE(k.n, 0) AS keepass, COALESCE(f.n, 0) AS fido_keys
+      FROM users u
+      LEFT JOIN (SELECT user_id, COUNT(*) AS n FROM smartcard_users GROUP BY user_id) s ON s.user_id = u.id
+      LEFT JOIN (SELECT user_id, COUNT(*) AS n FROM keepass_users   GROUP BY user_id) k ON k.user_id = u.id
+      LEFT JOIN (SELECT p.person_id, COUNT(*) AS n FROM credentials c JOIN pending_users p ON p.user_id = c.user_id
+                 GROUP BY p.person_id) f ON f.person_id = u.id
+      WHERE (? = 1 OR u.archived_at IS NULL) AND CONTAINS_TEXT(u.name || ' ' || COALESCE(u.email, ''), ?)
+      ORDER BY u.name COLLATE NOCASE, u.id LIMIT ?
+      """, archived ? 1 : 0, search, limit);
+  }
+
+  @Override
+  public int countArchivedUsers() throws SQLException
+  {
+    return first(ID, "SELECT COUNT(*) FROM users WHERE archived_at IS NOT NULL");
   }
 
   @Override
@@ -329,9 +381,21 @@ public final class DBSqlite implements DB
   }
 
   @Override
-  public List<SmartCardUserStore.User> findSmartCards() throws SQLException
+  public Found<SmartCardUserStore.User> searchSmartCards(String search, boolean unassigned, int limit) throws SQLException
   {
-    return list(DBSqlite::smartCard, SMARTCARD + "ORDER BY name");
+    return search(DBSqlite::smartCard, """
+      SELECT s.id, s.name, s.username, s.email, s.domain, s.updated_at, s.user_id, COUNT(*) OVER () AS total
+      FROM smartcard_users s LEFT JOIN users u ON u.id = s.user_id
+      WHERE u.archived_at IS NULL AND (? = 0 OR s.user_id IS NULL)
+        AND CONTAINS_TEXT(s.name || ' ' || s.username || '@' || s.domain || ' ' || s.email, ?)
+      ORDER BY s.name COLLATE NOCASE, s.id LIMIT ?
+      """, unassigned ? 1 : 0, search, limit);
+  }
+
+  @Override
+  public List<SmartCardUserStore.User> findSmartCardsByUser(int userId) throws SQLException
+  {
+    return list(DBSqlite::smartCard, SMARTCARD + "WHERE user_id = ? ORDER BY name COLLATE NOCASE, id", userId);
   }
 
   @Override
@@ -491,9 +555,27 @@ public final class DBSqlite implements DB
   }
 
   @Override
-  public List<KeePassUserStore.User> findKeePassUsers() throws SQLException
+  public Found<KeePassUserStore.User> searchKeePassUsers(String search, boolean unassigned, int limit) throws SQLException
   {
-    return list(DBSqlite::keePassUser, KEEPASS + "ORDER BY name");
+    return search(DBSqlite::keePassUser, """
+      SELECT k.id, k.name, k.email, k.qr_label, k.tags, k.updated_at, k.user_id, COUNT(*) OVER () AS total
+      FROM keepass_users k LEFT JOIN users u ON u.id = k.user_id
+      WHERE u.archived_at IS NULL AND (? = 0 OR k.user_id IS NULL)
+        AND CONTAINS_TEXT(k.name || ' ' || k.email || ' ' || k.qr_label || ' ' || k.tags, ?)
+      ORDER BY k.name COLLATE NOCASE, k.id LIMIT ?
+      """, unassigned ? 1 : 0, search, limit);
+  }
+
+  @Override
+  public List<KeePassUserStore.User> findKeePassUsersByUser(int userId) throws SQLException
+  {
+    return list(DBSqlite::keePassUser, KEEPASS + "WHERE user_id = ? ORDER BY name COLLATE NOCASE, id", userId);
+  }
+
+  @Override
+  public KeePassUserStore.User findKeePassUserByEmail(String email) throws SQLException
+  {
+    return first(DBSqlite::keePassUser, KEEPASS + "WHERE email = ?", email);
   }
 
   @Override
@@ -529,11 +611,10 @@ public final class DBSqlite implements DB
   }
 
   @Override
-  public Map<String, String> listPeerConfigs() throws SQLException
+  public Found<PeerConfigStore.Peer> searchPeerConfigs(String search, int limit) throws SQLException
   {
-    Map<String, String> result = new TreeMap<>();
-    list(rs -> result.put(rs.getString(1), rs.getString(2)), "SELECT peer, config FROM peer_config");
-    return result;
+    return search(rs -> new PeerConfigStore.Peer(rs.getString("peer"), rs.getString("config")),
+      "SELECT peer, config, COUNT(*) OVER () AS total FROM peer_config WHERE CONTAINS_TEXT(peer, ?) ORDER BY peer LIMIT ?", search, limit);
   }
 
   @Override
@@ -546,7 +627,7 @@ public final class DBSqlite implements DB
 
   private static final String PENDING =
     "SELECT u.id, u.name, u.email, u.archived_at, p.user_id, COALESCE(p.reg_token, '') AS reg_token, COALESCE(p.used, 1) AS used, " +
-    "       (SELECT COUNT(*) FROM credentials c WHERE c.user_id = p.user_id) AS key_count " +
+    "       (SELECT COUNT(*) FROM credentials c WHERE c.user_id = p.user_id) AS key_count, COUNT(*) OVER () AS total " +
     "FROM users u LEFT JOIN pending_users p ON p.person_id = u.id ";
 
   private static PendingUserDao.PendingUser pendingUser(ResultSet rs) throws SQLException
@@ -556,9 +637,11 @@ public final class DBSqlite implements DB
   }
 
   @Override
-  public List<PendingUserDao.PendingUser> findPendingUsers() throws SQLException
+  public Found<PendingUserDao.PendingUser> searchPendingUsers(String search, int limit) throws SQLException
   {
-    return list(DBSqlite::pendingUser, PENDING + "ORDER BY u.name COLLATE NOCASE");
+    return search(DBSqlite::pendingUser, PENDING +
+      "WHERE u.archived_at IS NULL AND CONTAINS_TEXT(u.name || ' ' || COALESCE(u.email, '') || ' ' || COALESCE(p.reg_token, ''), ?) " +
+      "ORDER BY u.name COLLATE NOCASE, u.id LIMIT ?", search, limit);
   }
 
   @Override

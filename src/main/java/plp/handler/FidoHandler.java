@@ -20,10 +20,11 @@ public class FidoHandler
     config.routes.get(PAGE, ctx ->
     {
       PendingUserDao.PendingUser u = PendingUserDao.findById(UserHandler.intParam(ctx.queryParam(Paths.PARAM_SELECT)));
+      String search = UserHandler.searchParam(ctx, Paths.PARAM_SEARCH);
       ctx.contentType(Page.CONTENT_TYPE);
       ctx.result(u != null
         ? FidoPage.renderUser(LoginHandler.visitor(ctx), u, CredentialDao.findByUserId(u.userId()))
-        : FidoPage.renderUsers(LoginHandler.visitor(ctx), PendingUserDao.findAll(), ctx.queryParam(Paths.PARAM_ERROR)));
+        : FidoPage.renderUsers(LoginHandler.visitor(ctx), PendingUserDao.search(search), search, ctx.queryParam(Paths.PARAM_ERROR)));
     });
 
     // ── Registration codes ──────────────────────────────────────────────────

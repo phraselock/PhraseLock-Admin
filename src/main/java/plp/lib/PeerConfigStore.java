@@ -3,9 +3,7 @@ package plp.lib;
 import com.ipoxo.plcore.lib.Log;
 
 import java.sql.SQLException;
-import java.util.Map;
 import java.util.Set;
-import java.util.TreeMap;
 
 /** Public keys of the phones for the KeePass sync, one per peer (device GUID). */
 public class PeerConfigStore
@@ -17,6 +15,9 @@ public class PeerConfigStore
     if (instance == null) instance = new PeerConfigStore();
     return instance;
   }
+
+  /** peer: device GUID. config: JSON with its public key. */
+  public record Peer(String peer, String config) {}
 
   private PeerConfigStore() {}
 
@@ -36,13 +37,11 @@ public class PeerConfigStore
     catch (SQLException e) { Log.e("[PeerConfigStore] readPeerConfig: " + e.getMessage()); return null; }
   }
 
-  /** All stored peers with their configs, sorted by peer. */
-  public Map<String, Set<String>> listPeerConfigs()
+  /** The first peers that match, sorted by peer. */
+  public Found<Peer> search(String search)
   {
-    Map<String, Set<String>> result = new TreeMap<>();
-    try { db().listPeerConfigs().forEach((peer, config) -> result.put(peer, Set.of(config))); }
-    catch (SQLException e) { Log.e("[PeerConfigStore] listPeerConfigs: " + e.getMessage()); }
-    return result;
+    try { return db().searchPeerConfigs(search, Found.LIST_LIMIT); }
+    catch (SQLException e) { Log.e("[PeerConfigStore] search: " + e.getMessage()); return Found.none(); }
   }
 
   /** Removes the peer; the service requests its key again on the next sync. */

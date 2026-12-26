@@ -4,7 +4,6 @@ import com.ipoxo.plcore.lib.Log;
 
 import java.security.SecureRandom;
 import java.sql.SQLException;
-import java.util.List;
 
 /**
  * FIDO part of the persons in UserStore: each one has a fixed WebAuthn user ID (created with the first registration
@@ -24,11 +23,11 @@ public final class PendingUserDao
     public boolean archived() { return archivedAt != null; }
   }
 
-  /** All persons, the archived ones too. */
-  public static List<PendingUser> findAll()
+  /** The first persons that match, sorted by name, without the archived ones. */
+  public static Found<PendingUser> search(String search)
   {
-    try { return db().findPendingUsers(); }
-    catch (SQLException e) { Log.e("[PendingUserDao] findAll: " + e.getMessage()); return List.of(); }
+    try { return db().searchPendingUsers(search, Found.LIST_LIMIT); }
+    catch (SQLException e) { Log.e("[PendingUserDao] search: " + e.getMessage()); return Found.none(); }
   }
 
   public static PendingUser findById(int id)

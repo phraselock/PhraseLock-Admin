@@ -4,13 +4,14 @@ import j2html.tags.DomContent;
 import plp.config.AppConfig;
 import plp.config.Paths;
 import plp.lib.CredentialDao;
+import plp.lib.Found;
 import plp.lib.KeePassUserStore;
 import plp.lib.PendingUserDao;
 import plp.lib.SmartCardUserStore;
 import plp.lib.UserStore;
 
 import java.util.List;
-import java.util.Objects;
+import java.util.function.Function;
 
 import static j2html.TagCreator.*;
 
@@ -20,37 +21,30 @@ import static j2html.TagCreator.*;
  */
 public class UserPage
 {
+  private static final String LIST = "user-list";
+
   /** SmartCard or KeePass entry as a line on this page. */
-  private record Entry(int id, Integer userId, String title, String detail) {}
+  private record Entry(int id, String title, String detail) {}
 
-  public static String render(Visitor visitor, List<UserStore.User> users, UserStore.User selected, List<SmartCardUserStore.User> smartcard,
-                              List<KeePassUserStore.User> keepass, PendingUserDao.PendingUser fido,
-                              List<CredentialDao.CredentialSummary> keys, int activeCertificates, boolean showArchived, String error)
+  /** The entries of one kind: those of the person, and those that can be assigned. search: in the latter ones. */
+  public record Assignable<T>(List<T> own, Found<T> free, String search) {}
+
+  /** smartcards, keepass and fido are null if no person is selected. hidden: number of archived persons. */
+  public static String render(Visitor visitor, Found<UserStore.Listed> users, String search, UserStore.User selected, int hidden, boolean archived,
+                              Assignable<SmartCardUserStore.User> smartcards, Assignable<KeePassUserStore.User> keepass,
+                              PendingUserDao.PendingUser fido, List<CredentialDao.CredentialSummary> keys, int activeCertificates, String error)
   {
-    boolean archived = showArchived || selected != null && selected.archived();
-    List<UserStore.User> shown = users.stream().filter(u -> archived || !u.archived()).toList();
-    long hidden = users.stream().filter(UserStore.User::archived).count();
-
-    List<Entry> cards = smartcard.stream()
-      .map(e -> new Entry(e.id(), e.userId(), e.name(), e.username() + "@" + e.domain())).toList();
-    List<Entry> accesses = keepass.stream()
-      .map(e -> new Entry(e.id(), e.userId(), e.name(), e.qrLabel().isBlank() ? e.email() : e.qrLabel())).toList();
-
     return Page.render(visitor, "Users", Paths.USER,
       text("The persons, and which SmartCard, KeePass entry and FIDO keys belong to them."),
-      FILTER_JS,
+      null,
       ErrorCode.of(error) == ErrorCode.IN_USE && selected != null ? inUseNote(selected) : Page.errorNote(ErrorCode.of(error)),
       div().withClass("split").with(
         div(
-          Page.searchField("user-search", "Search name or email…", "filterUsers()"),
+          Page.searchField(Paths.USER, Paths.PARAM_SEARCH, search, "Search name or email…", LIST,
+            Page.hiddenSelect(selected != null ? selected.id() : 0),
+            archived ? Page.hidden(Paths.PARAM_ARCHIVED, "1") : text("")),
           div().withClass("group").with(
-            shown.isEmpty()
-              ? p("No users yet.").withClass("empty")
-              : div().withId("user-list").withClass("scroll").with(each(shown, u ->
-                  Page.linkRow(Paths.select(Paths.USER, u.id()) + (archived ? "&" + Paths.PARAM_ARCHIVED + "=1" : ""), "user", u.name(),
-                      u.archived() ? "Archived " + u.archivedAt() : assigned(u))
-                    .withClass((selected != null && selected.id() == u.id() ? "row selected" : "row") + (u.archived() ? " off" : ""))
-                    .attr("data-search", u.name() + " " + u.email()))),
+            Page.results(LIST, users, search, text("No users yet."), l -> userRow(l, selected, search, archived)),
             a().withHref(Paths.USER).withClass("row")
               .with(Page.rowStart("plus", "New User", span("Create an entry")))
           ),
@@ -59,11 +53,11 @@ public class UserPage
         ),
         div(
           Page.groupTitle(selected == null ? "New User" : selected.archived() ? "Archived User" : "Edit User"),
-          form(selected, archiveQuestion(selected, activeCertificates, accesses)),
-          selected == null ? text("") : assignSection(users, selected, UserStore.SMARTCARD, "SmartCard", "identification-card",
-            Paths.SMARTCARD, cards),
-          selected == null ? text("") : assignSection(users, selected, UserStore.KEEPASS, "KeePass", "vault",
-            Paths.KEEPASS, accesses),
+          form(selected, archiveQuestion(selected, activeCertificates, keepass != null && !keepass.own().isEmpty())),
+          selected == null ? text("") : assignSection(selected, UserStore.SMARTCARD, "SmartCard", "identification-card", Paths.SMARTCARD,
+            smartcards, e -> new Entry(e.id(), e.name(), e.username() + "@" + e.domain())),
+          selected == null ? text("") : assignSection(selected, UserStore.KEEPASS, "KeePass", "vault", Paths.KEEPASS,
+            keepass, e -> new Entry(e.id(), e.name(), e.qrLabel().isBlank() ? e.email() : e.qrLabel())),
           fido == null || !AppConfig.isWebAuthnEnabled() && keys.isEmpty() ? text("") : fidoSection(visitor, fido, keys),
           selected == null || selected.archived() ? text("") : adminSection(selected, keys.isEmpty())
         )
@@ -71,10 +65,18 @@ public class UserPage
     );
   }
 
-  private static String assigned(UserStore.User u)
+  private static DomContent userRow(UserStore.Listed l, UserStore.User selected, String search, boolean archived)
   {
-    String s = UserStore.getInstance().references(u.id()).text();
-    return (u.admin() ? "Administrator · " : "") + (s.isEmpty() ? "Nothing assigned" : s);
+    UserStore.User u = l.user();
+    return Page.linkRow(Paths.select(Paths.USER, u.id(), search) + (archived ? "&" + Paths.PARAM_ARCHIVED + "=1" : ""), "user", u.name(),
+        u.archived() ? "Archived " + u.archivedAt() : assigned(l))
+      .withClass((selected != null && selected.id() == u.id() ? "row selected" : "row") + (u.archived() ? " off" : ""));
+  }
+
+  private static String assigned(UserStore.Listed l)
+  {
+    String s = l.references().text();
+    return (l.user().admin() ? "Administrator · " : "") + (s.isEmpty() ? "Nothing assigned" : s);
   }
 
   private static DomContent inUseNote(UserStore.User user)
@@ -84,7 +86,7 @@ public class UserPage
   }
 
   /** What archiving blocks and what it does not block. */
-  private static String archiveQuestion(UserStore.User user, int activeCertificates, List<Entry> accesses)
+  private static String archiveQuestion(UserStore.User user, int activeCertificates, boolean keepass)
   {
     if (user == null) return "";
     String q = "Archive " + user.name() + "? The user and everything assigned disappear from the lists, nothing is deleted. " +
@@ -94,7 +96,7 @@ public class UserPage
       q += " " + (activeCertificates == 1 ? "1 active SmartCard certificate stays" : activeCertificates + " active SmartCard certificates stay") +
         " valid: revoke first if the card must no longer work.";
     }
-    if (accesses.stream().anyMatch(e -> Objects.equals(e.userId(), user.id())))
+    if (keepass)
     {
       q += " Phones that are already set up for KeePass keep syncing.";
     }
@@ -117,11 +119,11 @@ public class UserPage
           user == null ? text("") : span(archived ? "Archived " + user.archivedAt() : "Updated " + user.updatedAt()).withClass("muted"),
           user == null || archived ? text("") : button("Archive user").withType("submit").withClass("button push")
             .attr("form", "user-archive")
-            .attr("onclick", "return confirm('" + Page.esc(archiveQuestion) + "')"),
+            .attr("data-confirm", archiveQuestion),
           user == null ? text("") : button(Icon.of("trash"), text("Delete user")).withType("submit")
             .withClass(archived ? "button danger push" : "button danger")
             .attr("form", "user-delete")
-            .attr("onclick", "return confirm('Delete " + Page.esc(user.name()) + "?')")
+            .attr("data-confirm", "Delete " + user.name() + "?")
         )
       ),
       user == null ? text("") : each(
@@ -138,12 +140,15 @@ public class UserPage
       .with(input().withType("hidden").withName("id").withValue(String.valueOf(user.id())));
   }
 
-  /** What is assigned to the person, and a selection of the entries that belong to nobody. */
-  private static DomContent assignSection(List<UserStore.User> users, UserStore.User user, String type, String title, String icon,
-                                          String page, List<Entry> entries)
+  /** What is assigned to the person, and a selection of the entries that belong to nobody; with a search if they are not all offered. */
+  private static <T> DomContent assignSection(UserStore.User user, String type, String title, String icon, String page,
+                                              Assignable<T> entries, Function<T, Entry> line)
   {
-    List<Entry> own  = entries.stream().filter(e -> Objects.equals(e.userId(), user.id())).toList();
-    List<Entry> free = entries.stream().filter(e -> Page.userName(users, e.userId()) == null).toList();
+    List<Entry> own   = entries.own().stream().map(line).toList();
+    Found<T>    free  = entries.free();
+    String      id    = "assign-" + type;
+    boolean     none  = free.total() == 0 && entries.search().isEmpty();
+    boolean     large = !entries.search().isEmpty() || free.total() > free.entries().size();
     return div(
       Page.groupTitle(title),
       div().withClass("group").with(
@@ -151,23 +156,35 @@ public class UserPage
           span().withClass("actions").with(
             a("Open").withHref(Paths.select(page, e.id())).withClass("button small"),
             user.archived() ? text("") : j2html.TagCreator.form().withMethod("post").withAction(Paths.USER_UNASSIGN).with(
-              input().withType("hidden").withName("type").withValue(type),
-              input().withType("hidden").withName("id").withValue(String.valueOf(e.id())),
-              input().withType("hidden").withName("user").withValue(String.valueOf(user.id())),
+              Page.hidden("type", type),
+              Page.hidden("id", String.valueOf(e.id())),
+              Page.hidden("user", String.valueOf(user.id())),
               button("Unassign").withType("submit").withClass("button small"))
           )
         )),
-        free.isEmpty() || user.archived()
-          ? (own.isEmpty() && user.archived() ? p("Nothing assigned.").withClass("empty") : own.isEmpty() ? p(text("Nothing to assign. Create an entry first: "), a(title).withHref(page).withClass("link")).withClass("empty") : text(""))
-          : j2html.TagCreator.form().withMethod("post").withAction(Paths.USER_ASSIGN).withClass("row assign").with(
-              input().withType("hidden").withName("type").withValue(type),
-              input().withType("hidden").withName("user").withValue(String.valueOf(user.id())),
-              select().withName("id").attr("aria-label", "Assign " + title).with(
-                option("Select " + title + "…").withValue(""),
-                each(free, e -> option(e.title() + " – " + e.detail()).withValue(String.valueOf(e.id())))),
-              button("Assign").withType("submit").withClass("button"))
+        user.archived()
+          ? (own.isEmpty() ? p("Nothing assigned.").withClass("empty") : text(""))
+          : none
+            ? (own.isEmpty() ? p(text("Nothing to assign. Create an entry first: "), a(title).withHref(page).withClass("link")).withClass("empty") : text(""))
+            : div().withClass("assign").with(
+                !large ? text("") : Page.searchField(Paths.USER, type, entries.search(), "Search " + title + " to assign…", id, Page.hiddenSelect(user.id())),
+                j2html.TagCreator.form().withMethod("post").withAction(Paths.USER_ASSIGN).withClass("row").with(
+                  Page.hidden("type", type),
+                  Page.hidden("user", String.valueOf(user.id())),
+                  select().withId(id).withName("id").attr("aria-label", "Assign " + title).with(
+                    option(assignHint(title, free)).withValue(""),
+                    each(free.entries().stream().map(line).toList(), e -> option(e.title() + " – " + e.detail()).withValue(String.valueOf(e.id())))),
+                  button("Assign").withType("submit").withClass("button")))
       )
     );
+  }
+
+  /** First line of the selection box. */
+  private static String assignHint(String title, Found<?> free)
+  {
+    return free.total() == 0 ? "Nothing found"
+      : free.total() > free.entries().size() ? "Select " + title + "… (" + Page.more(free) + ")"
+      : "Select " + title + "…";
   }
 
   /** The registered keys and the code to register another one. */
@@ -210,16 +227,8 @@ public class UserPage
               input().withType("hidden").withName("id").withValue(String.valueOf(user.id())),
               input().withType("hidden").withName("admin").withValue(user.admin() ? "0" : "1"),
               button(user.admin() ? "Remove" : "Make administrator").withType("submit").withClass("button small")
-                .attr("onclick", "return confirm('" + Page.esc(question) + "')"))))
+                .attr("data-confirm", question))))
       )
     );
   }
-
-  private static final String FILTER_JS =
-    "function filterUsers(){\n" +
-    "  var q=document.getElementById('user-search').value.toLowerCase();\n" +
-    "  document.querySelectorAll('#user-list a.row').forEach(function(tr){\n" +
-    "    tr.style.display=tr.dataset.search.toLowerCase().includes(q)?'':'none';\n" +
-    "  });\n" +
-    "}\n";
 }

@@ -203,6 +203,8 @@ Four pages, each with its own list:
 | **KeePass Users** (`/admin/keepass-user`) | `keepass_users` | Label, filter tags, QR code |
 | **FIDO Keys** (`/admin/fido`) | `pending_users`, `credentials` | Registration codes, registered keys |
 
+- The lists show the first 100 entries (`Found.LIST_LIMIT`), the search runs on the server and finds all of them. With
+  more than 20 free entries the selection for **Assign** gets a search field of its own (`Found.SELECT_LIMIT`).
 - **Archive user** hides a user and everything assigned. Nothing is deleted except an open registration code and the FIDO
   login sessions. FIDO keys can no longer register or sign in. **SmartCard certificates stay valid until they are
   revoked, and phones already set up for KeePass keep syncing.** **Show archived** lists archived users, **Restore**
@@ -255,7 +257,9 @@ before the key was stored show "–". Revoked is revoked: no QR code, no P12, an
 
 ### Configuration in plp-admin
 
-`smartcard.properties` (defaults in `src/main/resources/`, overridden by the file next to the JAR / working directory):
+`smartcard.properties` (defaults in `src/main/resources/`, overridden by the file next to the JAR / working directory).
+The installer does not create it: the page **Configuration → SmartCard** shows the defaults and creates the file with **Save**.
+Settings:
 
 - `ca.cert`, `ca.key` – certificate and key of the CA that signs the cards, both named explicitly (PKCS#8 or
   traditional PEM key). Single CA: `root-ca.crt` / `root-ca.key`; two-tier PKI: `intermediate-ca.crt` /
@@ -287,6 +291,10 @@ The admin UI follows the style of the Phrase-Lock apps: `src/main/resources/publ
 colors and sizes, `src/main/resources/icons/` the symbols (Phosphor Light, MIT license), `plp.ui.Page` the page
 frame and shared building blocks.
 
+The JavaScript is in `src/main/resources/public/js`: `plp-admin.js` for all pages, the other files for one page each.
+The header `Content-Security-Policy` allows only these files; a script or an `onclick` written into a page does not run.
+Pages pass values to the scripts in `data-…` attributes, for example `data-confirm` for a question before a form is sent.
+
 ```sh
 ./gradlew shadowJar          # build/libs/plp-admin-<version>.jar (version in build.gradle)
 java -jar build/libs/plp-admin-<version>.jar
@@ -296,7 +304,25 @@ Run it from the project folder: `application.properties`, `mqtt.properties`, `ke
 `smartcard.properties` next to the JAR or in the working directory override the defaults bundled in the JAR
 (these files, the databases and `certs/CA/` are in `.gitignore`).
 
-Release: raise `version` and `archiveVersion` in `build.gradle`, commit and push, build the JAR and publish it
+### Tests
+
+```sh
+./gradlew test                                  # all, about half a minute
+./gradlew test --tests plp.ui.ListTest          # one class
+```
+
+The tests (`src/test/java`, JUnit) start plp-admin in a process of its own and use it like a browser; the FIDO key is
+one in software (`plp.support.FidoKey`). Port, configuration, CA and database are in a temporary directory that is
+deleted afterwards, the files in the project folder are not touched. The report is
+`build/reports/tests/test/index.html`. Not covered: MQTT, KeePass sync, Psono, the JavaScript of the pages, real phones
+and real FIDO keys.
+
+With a new database version: put the previous `phraselock.sql` into `src/test/resources/db` and extend `StartTest`, which
+compares a migrated database with a new one.
+
+### Release
+
+Run the tests, raise `version` and `archiveVersion` in `build.gradle`, commit and push, build the JAR and publish it
 (`gh release create vX.Y.Z build/libs/plp-admin-X.Y.Z.jar`). Both installers use the latest release: `install.sh`
 takes the JAR from it, and the PhraseLock-Bridge installer (PLPServer) fetches `install.sh` from the release tag, so
 a change to the installer only reaches those installations with a new release.

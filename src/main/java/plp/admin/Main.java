@@ -9,6 +9,14 @@ import plp.processor.BESPsono;
 
 /*
   ./gradlew shadowJar
+
+  Tests, in the project folder:
+
+  ./gradlew test                             all tests
+  ./gradlew test --tests plp.ui.ListTest     one class
+  ./gradlew cleanTest test                   again, even if nothing has changed
+
+  Report: build/reports/tests/test/index.html
  */
 
 public class Main

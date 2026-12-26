@@ -119,7 +119,7 @@ pre { margin: 10px 0 0; padding: 12px; border-radius: 10px; background: #FAFCFE;
 
 /* additions to the mockup: long lists, empty texts, generated QR code, dialog */
 .scroll { max-height: 60vh; overflow-y: auto; }
-.scroll + .row::before { content: ""; position: absolute; top: 0; left: 58px; right: 0; border-top: 1px solid var(--background); }
+.results + .row::before { content: ""; position: absolute; top: 0; left: 58px; right: 0; border-top: 1px solid var(--background); }
 .empty { color: var(--secondary); padding: 14px 18px; margin: 0; }
 .muted { color: var(--secondary); font-size: 12px; }
 .states { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 0 12px 6px; }
@@ -144,6 +144,9 @@ input[readonly] { background: #F4F6F9; color: var(--explain); }
 .link { color: var(--blue); font-weight: 600; }
 .assign .button { flex: none; }
 .assign select { flex: 1; min-width: 0; }
+.assign .search { margin: 12px 14px 0 12px; }
+.assign .search input { border-color: #D5DEE8; }
+.results .more { font-size: 12px; padding: 8px 18px; border-top: 1px solid var(--background); }
 /* both QR popups have the same size: the code is 300px (size of the PNG), long JSON scrolls beside it */
 #qr-modal .group { max-width: 900px; max-height: 100%; overflow: auto; }
 #qr-modal .qr { margin-top: 14px; }

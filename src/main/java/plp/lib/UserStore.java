@@ -3,7 +3,6 @@ package plp.lib;
 import com.ipoxo.plcore.lib.Log;
 
 import java.sql.SQLException;
-import java.util.List;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -50,6 +49,9 @@ public class UserStore
     }
   }
 
+  /** A person in the list. */
+  public record Listed(User user, References references) {}
+
   private UserStore() {}
 
   /** Creates a user. Returns the row id, or -1 on error. */
@@ -65,11 +67,17 @@ public class UserStore
     catch (SQLException e) { Log.e("[UserStore] update: " + e.getMessage()); return false; }
   }
 
-  /** All persons, the archived ones too. */
-  public List<User> findAll()
+  /** The first persons that match, sorted by name. archived: the archived ones too. */
+  public Found<Listed> search(String search, boolean archived)
   {
-    try { return db().findUsers(); }
-    catch (SQLException e) { Log.e("[UserStore] findAll: " + e.getMessage()); return List.of(); }
+    try { return db().searchUsers(search, archived, Found.LIST_LIMIT); }
+    catch (SQLException e) { Log.e("[UserStore] search: " + e.getMessage()); return Found.none(); }
+  }
+
+  public int countArchived()
+  {
+    try { return db().countArchivedUsers(); }
+    catch (SQLException e) { Log.e("[UserStore] countArchived: " + e.getMessage()); return 0; }
   }
 
   public User findById(int id)

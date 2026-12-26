@@ -1,0 +1,220 @@
+package plp.admin;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import plp.config.ConfigKeys;
+import plp.config.Paths;
+import plp.support.PlpAdmin;
+
+import java.io.InputStream;
+import java.lang.reflect.Field;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.FileStore;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
+import java.util.List;
+import java.util.Map;
+import java.util.Properties;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
+import static plp.support.Html.assertContains;
+import static plp.support.Html.assertContainsNot;
+import static plp.support.PlpAdmin.setting;
+
+/** Start of the program with its settings; creating, migrating and moving the database. */
+class StartTest
+{
+  private static final String VERSION_1 = "/db/phraselock-v1.sql";
+
+  private PlpAdmin plp;
+
+  @BeforeEach
+  void create() throws Exception
+  {
+    plp = new PlpAdmin();
+  }
+
+  @AfterEach
+  void close() throws Exception
+  {
+    plp.close();
+  }
+
+  /** The program ends with a message and leaves no empty database behind. */
+  private void assertRefused(String message, String setting) throws Exception
+  {
+    assertFalse(plp.tryStart(setting));
+    assertContains(plp.log(), message);
+    assertFalse(Files.exists(plp.file("phraselock.db")));
+  }
+
+  @Test
+  void wrongSettingsAreRefused() throws Exception
+  {
+    assertRefused("expected: sqlite", setting(ConfigKeys.DB_TYPE, "postgres"));
+    assertRefused("missing does not exist", setting(ConfigKeys.DB_FILE, plp.file("missing").resolve("x.db")));
+    assertRefused("does not exist", setting(ConfigKeys.WEBAUTHN_IMPORT, plp.file("missing.db")));
+  }
+
+  @Test
+  void newDatabase() throws Exception
+  {
+    plp.start();
+    assertEquals("ok", plp.value("PRAGMA integrity_check"));
+    FileStore store = Files.getFileStore(plp.database());
+    assumeTrue(store.supportsFileAttributeView("posix"));
+    assertEquals("rw-------", PosixFilePermissions.toString(Files.getPosixFilePermissions(plp.database())));
+  }
+
+  @Test
+  void dataIsThereAfterARestart() throws Exception
+  {
+    plp.start();
+    plp.createUser("Anna", "anna@example.com");
+    plp.restart();
+    assertContains(plp.page(Paths.USER), "Anna");
+    assertEquals(1, plp.count("users"));
+  }
+
+  @Test
+  void databaseIsMovedWithTheSetting() throws Exception
+  {
+    plp.start();
+    plp.createUser("Anna", "anna@example.com");
+    plp.stop();
+    Path moved = Files.createDirectory(plp.file("data")).resolve("moved.db");
+    String setting = setting(ConfigKeys.DB_FILE, moved);
+
+    assertFalse(plp.tryStart(setting), "the data is still in the other file");
+    assertContains(plp.log(), "Move it there");
+    assertFalse(Files.exists(moved));
+
+    Files.move(plp.database(), moved);
+    plp.database(moved);
+    plp.start(setting);
+    assertContains(plp.page(Paths.USER), "Anna");
+  }
+
+  @Test
+  void databaseOfANewerVersionIsRefused() throws Exception
+  {
+    plp.start();
+    int version = Integer.parseInt(plp.value("PRAGMA user_version"));
+    plp.stop();
+    plp.update("PRAGMA user_version = " + (version + 1));
+    assertFalse(plp.tryStart());
+    assertContains(plp.log(), "newer than this program");
+  }
+
+  // ── Migration ─────────────────────────────────────────────────────────────
+
+  @Test
+  void migratedDatabaseIsLikeANewOne() throws Exception
+  {
+    String schema;
+    try (InputStream in = StartTest.class.getResourceAsStream(VERSION_1))
+    {
+      schema = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+    }
+    for (String sql : schema.split("(?m)^;\\s*$")) plp.update(sql);
+    plp.update("INSERT INTO users (name, email, created_at, updated_at) VALUES ('Anna', 'anna@example.com', '2026', '2026')");
+    plp.update("PRAGMA user_version = 1");
+    plp.start();
+
+    assertContains(plp.log(), "Migration from version 1 to 2");
+    assertEquals(List.of(List.of("Anna", "anna@example.com", "0")), plp.sql("SELECT name, email, admin FROM users"));
+    try (PlpAdmin fresh = PlpAdmin.started())
+    {
+      assertEquals(fresh.value("PRAGMA user_version"), plp.value("PRAGMA user_version"));
+      assertEquals(columns(fresh), columns(plp));
+    }
+  }
+
+  private static Map<String, List<List<String>>> columns(PlpAdmin plp) throws Exception
+  {
+    Map<String, List<List<String>>> result = new TreeMap<>();
+    for (List<String> table : plp.sql("SELECT name FROM sqlite_master WHERE type = 'table'"))
+      result.put(table.get(0), plp.sql("SELECT name, type, \"notnull\", dflt_value, pk FROM pragma_table_info(?)", table.get(0)));
+    assertTrue(result.containsKey("users"));
+    return result;
+  }
+
+  // ── Configuration pages ───────────────────────────────────────────────────
+
+  /** Every setting that the program knows is in a bundled file, with the value the program uses without it. */
+  @Test
+  void bundledFilesMatchTheProgram() throws Exception
+  {
+    Properties bundled = new Properties();
+    for (String file : List.of(ConfigKeys.APPLICATION_PROPERTIES, ConfigKeys.SMARTCARD_PROPERTIES, ConfigKeys.KEEPASS_PROPERTIES,
+      ConfigKeys.MQTT_PROPERTIES, ConfigKeys.PSONO_PROPERTIES))
+      try (InputStream in = StartTest.class.getResourceAsStream("/" + file)) { bundled.load(in); }
+
+    Set<String> known = new TreeSet<>();
+    for (Field f : ConfigKeys.class.getFields())
+    {
+      String value = (String) f.get(null);
+      if (f.getName().startsWith("DEFAULT_"))
+        assertEquals(bundled.getProperty((String) ConfigKeys.class.getField(f.getName().substring("DEFAULT_".length())).get(null)), value, f.getName());
+      else if (!value.endsWith(".properties")) known.add(value);
+    }
+    assertEquals(known, new TreeSet<>(bundled.stringPropertyNames()));
+  }
+
+  @Test
+  void missingFileIsShownWithTheDefaultsAndCreated() throws Exception
+  {
+    plp.start();
+    Path file = plp.file(ConfigKeys.MQTT_PROPERTIES);
+    assertContains(plp.page(Paths.MQTT_CONFIG), "does not exist yet", "broker.url=ssl://changeme:8883");
+    assertFalse(Files.exists(file));
+
+    String content = "broker.url=tcp://broker.example.com:1883";
+    plp.admin().post(Paths.MQTT_CONFIG, "content", content);
+    assertEquals(content, Files.readString(file));
+    String page = plp.page(Paths.MQTT_CONFIG);
+    assertContains(page, content);
+    assertContainsNot(page, "does not exist yet");
+  }
+
+  @Test
+  void configPagesWarnOfPlaceholders() throws Exception
+  {
+    plp.start();
+    String page = plp.admin().post(Paths.MQTT_CONFIG, "content", bundled(ConfigKeys.MQTT_PROPERTIES)).body();
+    assertContains(page, "broker.url: not configured", "auth.username: not configured", "auth.password: not configured",
+      "tls.client.cert is missing", "tls.client.key is missing", "bes.id.dpriv: not a valid");
+    page = plp.admin().post(Paths.KEEPASS_CONFIG, "content", bundled(ConfigKeys.KEEPASS_PROPERTIES)).body();
+    assertContains(page, "keepass.file: not configured", "keepass.password: not configured", "service.uuid: not a valid");
+    page = plp.admin().post(Paths.APPLICATION_CONFIG, "content", bundled(ConfigKeys.APPLICATION_PROPERTIES)).body();
+    assertContains(page, "pl.core.jwt: not configured");
+    page = plp.admin().post(Paths.SMARTCARD_CONFIG, "content", "ca.cert=ca.crt").body();
+    assertContains(page, "ca.key: CA key path not configured");
+
+    // no broker login and no TLS: allowed
+    page = plp.admin().post(Paths.MQTT_CONFIG, "content", "broker.url=tcp://broker.example.com:1883").body();
+    assertContainsNot(page, "broker.url: not", "auth.username: not", "tls.client");
+  }
+
+  private static String bundled(String file) throws Exception
+  {
+    try (InputStream in = StartTest.class.getResourceAsStream("/" + file)) { return new String(in.readAllBytes(), StandardCharsets.UTF_8); }
+  }
+
+  @Test
+  void configPageWarnsOfAnAddressAsDomain() throws Exception
+  {
+    plp.start();
+    String content = Files.readString(plp.file(ConfigKeys.APPLICATION_PROPERTIES)) + setting(ConfigKeys.WEBAUTHN_RPID, "https://example.com/");
+    assertContains(plp.admin().post(Paths.APPLICATION_CONFIG, "content", content).body(), "webauthn.rpid: enter only the domain");
+    assertEquals(content, Files.readString(plp.file(ConfigKeys.APPLICATION_PROPERTIES)));
+  }
+}

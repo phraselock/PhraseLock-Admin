@@ -3,9 +3,11 @@ package plp.ui;
 import j2html.tags.ContainerTag;
 import j2html.tags.DomContent;
 import plp.config.Paths;
+import plp.lib.Found;
 import plp.lib.UserStore;
 
-import java.util.List;
+import java.util.Locale;
+import java.util.function.Function;
 
 import static j2html.TagCreator.*;
 
@@ -16,8 +18,11 @@ public class Page
   /** Width and height of the QR code image in pixels. */
   public static final int    QR_SIZE      = 300;
 
-  /** js: script at the end of the page, may be empty. */
-  public static String render(Visitor visitor, String title, String currentPath, DomContent explain, String js, DomContent... content)
+  /** Script of all pages, in resources/public/js like the scripts of single pages. */
+  private static final String SCRIPT = "plp-admin.js";
+
+  /** script: file in resources/public/js that only this page needs, null if there is none. */
+  public static String render(Visitor visitor, String title, String currentPath, DomContent explain, String script, DomContent... content)
   {
     return document(html().withLang("en").with(
       head(
@@ -36,7 +41,8 @@ public class Page
             Nav.footer()
           )
         ),
-        script(rawHtml(js))
+        script().withSrc(Paths.JS + "/" + SCRIPT),
+        script == null ? text("") : script().withSrc(Paths.JS + "/" + script)
       )
     ));
   }
@@ -69,14 +75,45 @@ public class Page
     return span(text).withClass(ok ? "state" : "state bad");
   }
 
-  public static DomContent searchField(String id, String placeholder, String onInput)
+  /**
+   * Search field of a list; plp-admin.js replaces the list while typing. results: id of the list.
+   * hidden: further parameters of the page that have to stay.
+   */
+  static DomContent searchField(String page, String param, String search, String placeholder, String results, DomContent... hidden)
   {
-    return div().withClass("search").with(
+    return form().withMethod("get").withAction(page).withClass("search").attr("data-results", results).with(hidden).with(
       Icon.of("magnifying-glass"),
-      input().withType("text").withId(id).withPlaceholder(placeholder)
+      input().withType("text").withName(param).withValue(search).withPlaceholder(placeholder)
+        .attr("autocomplete", "off")
         .attr("aria-label", placeholder)
-        .attr("oninput", onInput)
     );
+  }
+
+  static DomContent hidden(String name, String value)
+  {
+    return input().withType("hidden").withName(name).withValue(value);
+  }
+
+  /** The selected entry as a parameter of the search, so that it stays marked in the list. */
+  static DomContent hiddenSelect(int id)
+  {
+    return id == 0 ? text("") : hidden(Paths.PARAM_SELECT, String.valueOf(id));
+  }
+
+  /** List of the found entries. empty: text if there are none at all. */
+  static <T> DomContent results(String id, Found<T> found, String search, DomContent empty, Function<T, DomContent> row)
+  {
+    int shown = found.entries().size();
+    return div().withId(id).withClass("results").with(
+      shown == 0 ? p(search.isEmpty() ? empty : text("Nothing found.")).withClass("empty")
+        : div().withClass("scroll").with(j2html.TagCreator.each(found.entries(), row)),
+      shown == found.total() ? text("") : p(more(found)).withClass("empty more"));
+  }
+
+  /** For example "100 of 1,240, use the search". */
+  static String more(Found<?> found)
+  {
+    return String.format(Locale.US, "%,d of %,d, use the search", found.entries().size(), found.total());
   }
 
   static DomContent field(String name, String label, String value, String placeholder, boolean fixed)
@@ -88,33 +125,19 @@ public class Page
     );
   }
 
-  /** Name of the person an entry belongs to, null if it is not assigned. */
-  static String userName(List<UserStore.User> users, Integer userId)
+  /** Line "User: name" with a link to the person, for the form of a SmartCard or KeePass entry. owner: null if it is not assigned. */
+  static DomContent userLink(UserStore.User owner)
   {
-    if (userId == null) return null;
-    return users.stream().filter(u -> u.id() == userId).map(UserStore.User::name).findFirst().orElse(null);
-  }
-
-  /** True if the entry belongs to an archived person; the lists hide it then. */
-  static boolean isArchived(List<UserStore.User> users, Integer userId)
-  {
-    return userId != null && users.stream().anyMatch(u -> u.id() == userId && u.archived());
-  }
-
-  /** Line "User: name" with a link to the person, for the form of a SmartCard or KeePass entry. */
-  static DomContent userLink(List<UserStore.User> users, Integer userId)
-  {
-    String name = userName(users, userId);
-    return name == null
+    return owner == null
       ? text("\u00a0· Not assigned to a user")
-      : span(text("\u00a0· User:\u00a0"), a(name).withHref(Paths.select(Paths.USER, userId)).withClass("link"),
-          text(isArchived(users, userId) ? " (archived)" : ""));
+      : span(text("\u00a0· User:\u00a0"), a(owner.name()).withHref(Paths.select(Paths.USER, owner.id())).withClass("link"),
+          text(owner.archived() ? " (archived)" : ""));
   }
 
   /** Button "Create user" for an entry that is not assigned; its form is createUserForm, outside of the entry's form. */
-  static DomContent createUserButton(List<UserStore.User> users, Integer userId)
+  static DomContent createUserButton(UserStore.User owner)
   {
-    return userName(users, userId) != null ? text("")
+    return owner != null ? text("")
       : button(Icon.of("user"), text("Create user")).withType("submit").withClass("button").attr("form", "user-create");
   }
 
@@ -125,15 +148,14 @@ public class Page
       input().withType("hidden").withName("id").withValue(String.valueOf(id)));
   }
 
-  /** Popup with the QR code for the phone, opened with openQR(), closed with the X, a click beside it or Escape. */
+  /** Popup with the QR code for the phone, opened with openDialog(), closed with the X, a click beside it or Escape. */
   static DomContent qrDialog(String imgId, DomContent... details)
   {
-    return div().withId("qr-modal").withClass("dialog").attr("onclick", "if(event.target===this)closeQR()").with(
+    return div().withId("qr-modal").withClass("dialog").with(
       div().withClass("group pad").with(
         div().withClass("head").with(
           h2("QR code for the phone"),
-          button(Icon.of("x")).withType("button").withClass("close").withId("qr-close").attr("aria-label", "Close")
-            .attr("onclick", "closeQR()")
+          button(Icon.of("x")).withType("button").withClass("close").attr("aria-label", "Close")
         ),
         div().withClass("qr").with(
           img().withId(imgId).withAlt("QR code"),
@@ -143,22 +165,11 @@ public class Page
     );
   }
 
-  static final String QR_DIALOG_JS =
-    "function openQR(){document.getElementById('qr-modal').style.display='flex';document.getElementById('qr-close').focus();}\n" +
-    "function closeQR(){document.getElementById('qr-modal').style.display='none';}\n" +
-    "document.addEventListener('keydown',function(e){if(e.key==='Escape')closeQR();});\n";
-
   /** Message for the parameter error of a redirect. */
   static DomContent errorNote(ErrorCode error)
   {
     if (error == null) return text("");
     return div(Icon.of("warning"), div(error.message)).withClass("note warn");
-  }
-
-  /** Escapes a value for a string literal in JavaScript. */
-  static String esc(String s)
-  {
-    return s.replace("\\", "\\\\").replace("\"", "\\\"").replace("'", "\\'");
   }
 
   private static DomContent each(DomContent... content)

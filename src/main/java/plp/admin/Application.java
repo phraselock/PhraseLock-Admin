@@ -25,6 +25,9 @@ public class Application
 {
   private static final int JETTY_IDLE_TIMEOUT_MS = 60_000;
 
+  /** The browser runs only the scripts in resources/public/js, none that is written into a page. */
+  private static final String ADMIN_SCRIPT_POLICY = "script-src 'self'; object-src 'none'; base-uri 'none'";
+
   private static Javalin web;
 
   public static void start()
@@ -51,6 +54,11 @@ public class Application
         sf.hostedPath = Paths.CSS;
         sf.directory  = "/public/css";
       });
+      config.staticFiles.add(sf ->
+      {
+        sf.hostedPath = Paths.JS;
+        sf.directory  = "/public/js";
+      });
       if (AppConfig.isWebAuthnEnabled())
       {
         config.staticFiles.add(sf ->
@@ -69,8 +77,10 @@ public class Application
           return;
         }
 
+        if (ctx.path().startsWith(Paths.ADMIN + "/")) ctx.header("Content-Security-Policy", ADMIN_SCRIPT_POLICY);
+
         if (ctx.path().startsWith(Paths.ADMIN + "/") && !ctx.path().startsWith(Paths.IMG + "/")
-          && !ctx.path().startsWith(Paths.CSS + "/"))
+          && !ctx.path().startsWith(Paths.CSS + "/") && !ctx.path().startsWith(Paths.JS + "/"))
         {
           LoginHandler.check(ctx);
         }

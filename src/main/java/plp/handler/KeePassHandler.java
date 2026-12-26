@@ -42,9 +42,11 @@ public class KeePassHandler
     config.routes.get(PAGE, ctx ->
     {
       ctx.contentType(Page.CONTENT_TYPE);
-      ctx.result(KeePassPage.render(LoginHandler.visitor(ctx), MqttService.loadConfig(), loadKeepassConfig(), KeePassUserStore.getInstance().findAll(),
-        KeePassUserStore.getInstance().findById(UserHandler.intParam(ctx.queryParam(Paths.PARAM_SELECT))),
-        UserStore.getInstance().findAll(), ctx.queryParam(Paths.PARAM_ERROR)));
+      KeePassUserStore.User selected = KeePassUserStore.getInstance().findById(UserHandler.intParam(ctx.queryParam(Paths.PARAM_SELECT)));
+      String search = UserHandler.searchParam(ctx, Paths.PARAM_SEARCH);
+      ctx.result(KeePassPage.render(LoginHandler.visitor(ctx), MqttService.loadConfig(), loadKeepassConfig(),
+        KeePassUserStore.getInstance().search(search), search, selected,
+        selected != null ? UserHandler.person(selected.userId()) : null, ctx.queryParam(Paths.PARAM_ERROR)));
     });
 
     // ── Save ─────────────────────────────────────────────────────────────────
@@ -60,7 +62,8 @@ public class KeePassHandler
       if (email == null || email.isBlank()) { UserHandler.redirect(ctx, PAGE, id, ErrorCode.EMAIL_MISSING); return; }
 
       String address = email.trim();
-      if (KeePassUserStore.getInstance().findAll().stream().anyMatch(k -> k.id() != id && k.email().equals(address)))
+      KeePassUserStore.User other = KeePassUserStore.getInstance().findByEmail(address);
+      if (other != null && other.id() != id)
       {
         UserHandler.redirect(ctx, PAGE, id, ErrorCode.EMAIL_TAKEN);
         return;
@@ -93,7 +96,8 @@ public class KeePassHandler
     config.routes.get(Paths.KEEPASS_DEVICE, ctx ->
     {
       ctx.contentType(Page.CONTENT_TYPE);
-      ctx.result(KeePassDevicePage.render(LoginHandler.visitor(ctx), PeerConfigStore.getInstance().listPeerConfigs()));
+      String search = UserHandler.searchParam(ctx, Paths.PARAM_SEARCH);
+      ctx.result(KeePassDevicePage.render(LoginHandler.visitor(ctx), PeerConfigStore.getInstance().search(search), search));
     });
 
     config.routes.post(Paths.KEEPASS_DEVICE_DELETE, ctx ->

@@ -13,7 +13,7 @@ public class ConfigPage
   public static String renderHub(Visitor visitor)
   {
     return Page.render(visitor, "Overview", Paths.CONFIG,
-      text("Users, devices and settings of this Phrase-Lock server."), "",
+      text("Users, devices and settings of this Phrase-Lock server."), null,
       div().withClass("columns").with(
         section(
           Page.groupTitle("Users and devices"),
@@ -49,6 +49,7 @@ public class ConfigPage
 
   // ── Editor ───────────────────────────────────────────────────────────────
 
+  /** exists: false if the content is not from the file but from the defaults bundled in the JAR. */
   public static String renderEditor(
     Visitor visitor,
     String pageTitle,
@@ -57,10 +58,12 @@ public class ConfigPage
     String currentPath,
     String content,
     List<String> warnings,
+    boolean exists,
     boolean saved)
   {
     return Page.render(visitor, pageTitle, currentPath,
-      span(text("Configuration file: "), span(filename).withClass("mono")), "",
+      span(text("Configuration file: "), span(filename).withClass("mono"),
+        text(exists ? "" : " (does not exist yet, these are the defaults; Save creates it)")), null,
 
       saved && warnings.isEmpty()
         ? div(Icon.of("check"), span("Saved successfully.")).withClass("note ok")

@@ -1,5 +1,8 @@
 package plp.config;
 
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+
 /** Addresses of all pages and endpoints. */
 public final class Paths
 {
@@ -18,6 +21,7 @@ public final class Paths
   public static final String KEEPASS_CONFIG     = ADMIN + "/keepass";
   public static final String IMG                = ADMIN + "/img";
   public static final String CSS                = ADMIN + "/css";
+  public static final String JS                 = ADMIN + "/js";
 
   // ── Actions of the pages ──────────────────────────────────────────────────────
 
@@ -76,6 +80,7 @@ public final class Paths
   public static final String PARAM_ERROR    = "error";
   public static final String PARAM_TOKEN    = "token";
   public static final String PARAM_ARCHIVED = "archived";
+  public static final String PARAM_SEARCH   = "q";
 
   private Paths() {}
 
@@ -83,5 +88,11 @@ public final class Paths
   public static String select(String page, int id)
   {
     return page + "?" + PARAM_SELECT + "=" + id;
+  }
+
+  /** The same, the list keeps its search. */
+  public static String select(String page, int id, String search)
+  {
+    return select(page, id) + (search.isEmpty() ? "" : "&" + PARAM_SEARCH + "=" + URLEncoder.encode(search, StandardCharsets.UTF_8));
   }
 }

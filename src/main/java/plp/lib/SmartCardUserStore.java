@@ -27,10 +27,25 @@ public class SmartCardUserStore
     catch (SQLException e) { Log.e("[SmartCardUserStore] upsert: " + e.getMessage()); return -1; }
   }
 
-  public List<User> findAll()
+  /** The first entries that match, sorted by name, without those of archived persons. */
+  public Found<User> search(String search)
   {
-    try { return db().findSmartCards(); }
-    catch (SQLException e) { Log.e("[SmartCardUserStore] findAll: " + e.getMessage()); return List.of(); }
+    try { return db().searchSmartCards(search, false, Found.LIST_LIMIT); }
+    catch (SQLException e) { Log.e("[SmartCardUserStore] search: " + e.getMessage()); return Found.none(); }
+  }
+
+  /** The first entries that match and belong to nobody. */
+  public Found<User> searchUnassigned(String search)
+  {
+    try { return db().searchSmartCards(search, true, Found.SELECT_LIMIT); }
+    catch (SQLException e) { Log.e("[SmartCardUserStore] search: " + e.getMessage()); return Found.none(); }
+  }
+
+  /** The entries of a person. */
+  public List<User> findByUser(int userId)
+  {
+    try { return db().findSmartCardsByUser(userId); }
+    catch (SQLException e) { Log.e("[SmartCardUserStore] findByUser: " + e.getMessage()); return List.of(); }
   }
 
   public User findById(int id)
