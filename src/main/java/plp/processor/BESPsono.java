@@ -14,7 +14,7 @@ import org.json.JSONObject;
 import plp.config.ConfigKeys;
 import plp.handler.MqttService;
 import plp.lib.ConfigPathResolver;
-import plp.lib.PeerConfigStoreFactory;
+import plp.lib.PeerConfigStore;
 import plp.provider.CredentialProvider;
 import plp.provider.PsonoProvider;
 import plp.provider.RestResponse;
@@ -254,7 +254,7 @@ public class BESPsono extends BESCore
 
       if(request.equalsIgnoreCase(PeerCom.MQTT_FULL_SYNC_REQUEST_PSONO))
       {
-        Set<String> peerConfig = PeerConfigStoreFactory.getInstance().readPeerConfig(peer);
+        Set<String> peerConfig = PeerConfigStore.getInstance().readPeerConfig(peer);
         if(peerConfig!=null && peerConfig.size()>0) {
           JSONObject peerDict = new JSONObject(peerConfig.stream().findFirst().orElse(null));
 
@@ -324,13 +324,13 @@ public class BESPsono extends BESCore
           String y = jsonPeerData.getString("publ_y");
           if(x!=null && y!=null)
           {
-            PeerConfigStoreFactory.getInstance().writePeerConfig(peer, content);
+            PeerConfigStore.getInstance().writePeerConfig(peer, content);
           }
         } catch (Exception ignored) {}
       }
       else if(request.equalsIgnoreCase(PeerCom.MQTT_SKEY_NEGO_REQUEST_PSONO))
       {
-        Set<String> peerConfig = PeerConfigStoreFactory.getInstance().readPeerConfig(peer);
+        Set<String> peerConfig = PeerConfigStore.getInstance().readPeerConfig(peer);
         if(peerConfig!=null && !peerConfig.isEmpty())
         {
           JSONObject peerDict = new JSONObject(peerConfig.stream().findFirst().orElse(null));

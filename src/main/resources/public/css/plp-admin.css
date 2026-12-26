@@ -191,3 +191,15 @@ input[readonly] { background: #F4F6F9; color: var(--explain); }
 
 .edit-actions { display: flex; gap: 8px; }
 [hidden] { display: none !important; }
+
+/* login page, sign out */
+.login { max-width: 420px; margin: 0 auto; padding-top: 12vh; }
+.login .brand { padding-bottom: 14px; }
+.login .group + .group { margin-top: 12px; }
+.login .group p { margin: 0 0 12px; }
+.login form .actions { margin-top: 14px; }
+.login .button.main { justify-content: center; }
+.sign-out { margin-top: 18px; }
+.who > span { min-width: 0; overflow-wrap: anywhere; }
+.who b { display: block; font-weight: 600; }
+.who small { display: block; color: var(--secondary); font-size: 12px; }

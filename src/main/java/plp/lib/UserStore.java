@@ -25,8 +25,8 @@ public class UserStore
     return instance;
   }
 
-  /** archivedAt: null if the person is not archived. */
-  public record User(int id, String name, String email, String updatedAt, String archivedAt)
+  /** archivedAt: null if the person is not archived. admin: may sign in to the admin UI with a FIDO key. */
+  public record User(int id, String name, String email, String updatedAt, String archivedAt, boolean admin)
   {
     public boolean archived() { return archivedAt != null; }
   }
@@ -89,6 +89,12 @@ public class UserStore
   {
     try { return db().references(id); }
     catch (SQLException e) { Log.e("[UserStore] references: " + e.getMessage()); return new References(0, 0, 0); }
+  }
+
+  public boolean setAdmin(int id, boolean admin)
+  {
+    try { return db().setUserAdmin(id, admin); }
+    catch (SQLException e) { Log.e("[UserStore] setAdmin: " + e.getMessage()); return false; }
   }
 
   /**

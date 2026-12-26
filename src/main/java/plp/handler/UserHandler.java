@@ -30,7 +30,7 @@ public class UserHandler
       ctx.contentType(Page.CONTENT_TYPE);
       UserStore.User selected = UserStore.getInstance().findById(intParam(ctx.queryParam(Paths.PARAM_SELECT)));
       PendingUserDao.PendingUser fido = selected != null ? PendingUserDao.findById(selected.id()) : null;
-      ctx.result(UserPage.render(UserStore.getInstance().findAll(), selected,
+      ctx.result(UserPage.render(LoginHandler.visitor(ctx), UserStore.getInstance().findAll(), selected,
         SmartCardUserStore.getInstance().findAll(), KeePassUserStore.getInstance().findAll(),
         fido, fido != null ? CredentialDao.findByUserId(fido.userId()) : List.of(),
         selected != null ? activeCertificates(selected.id()) : 0,
@@ -60,6 +60,17 @@ public class UserHandler
         ok = id > 0;
       }
       Log.i("[UserHandler] User " + (ok ? "saved: " : "NOT saved: ") + name.trim());
+      redirect(ctx, PAGE, id, ok ? null : ErrorCode.FAILED);
+    });
+
+    // ── Administrator: may sign in to the admin UI with a FIDO key ──────────
+
+    config.routes.post(Paths.USER_ADMIN, ctx ->
+    {
+      int     id    = intParam(ctx.formParam("id"));
+      boolean admin = "1".equals(ctx.formParam("admin"));
+      boolean ok    = UserStore.getInstance().setAdmin(id, admin);
+      Log.i("[UserHandler] Administrator " + (admin ? "on" : "off") + (ok ? "" : " FAILED") + ": id=" + id);
       redirect(ctx, PAGE, id, ok ? null : ErrorCode.FAILED);
     });
 
@@ -189,15 +200,13 @@ public class UserHandler
     catch (NumberFormatException e) { return 0; }
   }
 
-  /** Back to a page; select 0: nothing selected, error null: no message. The admin token is passed on. */
+  /** Back to a page; select 0: nothing selected, error null: no message. */
   static void redirect(Context ctx, String page, int select, ErrorCode error)
   {
     StringBuilder url = new StringBuilder(page);
-    String tok = ctx.queryParam(Paths.PARAM_TOKEN);
     char sep = '?';
     if (select > 0)                    { url.append(sep).append(Paths.PARAM_SELECT).append("=").append(select); sep = '&'; }
     if (error != null)                 { url.append(sep).append(Paths.PARAM_ERROR).append("=").append(error.code);   sep = '&'; }
-    if (tok != null && !tok.isBlank()) { url.append(sep).append(Paths.PARAM_TOKEN).append("=").append(tok); }
     ctx.redirect(url.toString());
   }
 }

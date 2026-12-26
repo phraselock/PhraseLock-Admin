@@ -14,7 +14,7 @@ import plp.config.Paths;
 import plp.lib.ConfigPathResolver;
 import plp.lib.KeePassUserStore;
 import plp.lib.UserStore;
-import plp.lib.PeerConfigStoreFactory;
+import plp.lib.PeerConfigStore;
 import plp.ui.ErrorCode;
 import plp.ui.KeePassDevicePage;
 import plp.ui.KeePassPage;
@@ -42,9 +42,9 @@ public class KeePassHandler
     config.routes.get(PAGE, ctx ->
     {
       ctx.contentType(Page.CONTENT_TYPE);
-      ctx.result(KeePassPage.render(MqttService.loadConfig(), loadKeepassConfig(), KeePassUserStore.getInstance().findAll(),
+      ctx.result(KeePassPage.render(LoginHandler.visitor(ctx), MqttService.loadConfig(), loadKeepassConfig(), KeePassUserStore.getInstance().findAll(),
         KeePassUserStore.getInstance().findById(UserHandler.intParam(ctx.queryParam(Paths.PARAM_SELECT))),
-        UserStore.getInstance().findAll(), ctx.queryParam(Paths.PARAM_ERROR), ctx.queryParam(Paths.PARAM_TOKEN)));
+        UserStore.getInstance().findAll(), ctx.queryParam(Paths.PARAM_ERROR)));
     });
 
     // ── Save ─────────────────────────────────────────────────────────────────
@@ -93,7 +93,7 @@ public class KeePassHandler
     config.routes.get(Paths.KEEPASS_DEVICE, ctx ->
     {
       ctx.contentType(Page.CONTENT_TYPE);
-      ctx.result(KeePassDevicePage.render(PeerConfigStoreFactory.getInstance().listPeerConfigs()));
+      ctx.result(KeePassDevicePage.render(LoginHandler.visitor(ctx), PeerConfigStore.getInstance().listPeerConfigs()));
     });
 
     config.routes.post(Paths.KEEPASS_DEVICE_DELETE, ctx ->
@@ -101,11 +101,10 @@ public class KeePassHandler
       String peer = ctx.formParam("peer");
       if (peer != null && !peer.isBlank())
       {
-        PeerConfigStoreFactory.getInstance().deletePeerConfig(peer.trim());
+        PeerConfigStore.getInstance().deletePeerConfig(peer.trim());
         Log.i("[KeePassHandler] Device key deleted: " + peer.trim());
       }
-      String tok = ctx.queryParam(Paths.PARAM_TOKEN);
-      ctx.redirect(Paths.KEEPASS_DEVICE + (tok == null || tok.isBlank() ? "" : "?" + Paths.PARAM_TOKEN + "=" + tok));
+      ctx.redirect(Paths.KEEPASS_DEVICE);
     });
 
     // ── QR code ──────────────────────────────────────────────────────────────

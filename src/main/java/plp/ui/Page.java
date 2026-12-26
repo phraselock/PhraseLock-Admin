@@ -17,7 +17,7 @@ public class Page
   public static final int    QR_SIZE      = 300;
 
   /** js: script at the end of the page, may be empty. */
-  public static String render(String title, String currentPath, DomContent explain, String js, DomContent... content)
+  public static String render(Visitor visitor, String title, String currentPath, DomContent explain, String js, DomContent... content)
   {
     return document(html().withLang("en").with(
       head(
@@ -28,7 +28,7 @@ public class Page
       ),
       body(
         div().withClass("frame").with(
-          Nav.bar(currentPath),
+          Nav.bar(visitor, currentPath),
           main(
             h1(title),
             p(explain).withClass("explain"),

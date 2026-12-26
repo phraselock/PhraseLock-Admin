@@ -21,7 +21,7 @@ import org.linguafranca.pwdb.kdbx.jackson.JacksonEntry;
 import plp.config.ConfigKeys;
 import plp.handler.MqttService;
 import plp.lib.ConfigPathResolver;
-import plp.lib.PeerConfigStoreFactory;
+import plp.lib.PeerConfigStore;
 
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
@@ -352,7 +352,7 @@ public class BESKeePass extends BESCore
 
       if(request.equalsIgnoreCase(PeerCom.MQTT_FULL_SYNC_REQUEST_KDBX))
       {
-        Set<String> peerConfig = PeerConfigStoreFactory.getInstance().readPeerConfig(peer);
+        Set<String> peerConfig = PeerConfigStore.getInstance().readPeerConfig(peer);
         if(peerConfig!=null && peerConfig.size()>0)
         {
           JSONObject peerDict = new JSONObject(peerConfig.stream().findFirst().orElse(null));
@@ -428,13 +428,13 @@ public class BESKeePass extends BESCore
           String y = jsonPeerData.getString("publ_y");
           if(x!=null && y!=null)
           {
-            PeerConfigStoreFactory.getInstance().writePeerConfig(peer, content);
+            PeerConfigStore.getInstance().writePeerConfig(peer, content);
           }
         } catch (Exception ignored) {}
       }
       else if(request.equalsIgnoreCase(PeerCom.MQTT_SKEY_NEGO_REQUEST_KDBX))
       {
-        Set<String> peerConfig = PeerConfigStoreFactory.getInstance().readPeerConfig(peer);
+        Set<String> peerConfig = PeerConfigStore.getInstance().readPeerConfig(peer);
         if(peerConfig!=null && !peerConfig.isEmpty())
         {
           JSONObject peerDict = new JSONObject(peerConfig.stream().findFirst().orElse(null));

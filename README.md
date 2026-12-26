@@ -28,7 +28,6 @@ You can run the installer again at any time, your previous answers are offered a
 | Jetty max threads | Size of the thread pool. | **Enter** (10). |
 | Enable KeePass integration? | Serves credentials from a KeePass file. | **Yes** if you use KeePass, otherwise No. |
 | Enable the FIDO2 login? | Register and sign in with a passkey under `/webauthn/`. | **Yes** if you use it, otherwise No. |
-| Use Redis as peer config store? | Where per-peer settings are kept. | **No** (SQLite). Yes only if you run your own Redis. |
 | plp-core JWT | The license token of your installation. | **Paste it, or leave it empty.** Empty is fine for now: the certificate API refuses requests until you set `pl.core.jwt` later (see below). |
 | MQTT broker URL | Your mosquitto. | **Enter** (`ssl://localhost:8883`), or the address of your broker. |
 | MQTT user name / password | Login at the broker. | **The values from your broker** (see "Have ready"). |
@@ -52,7 +51,7 @@ curl -sSL https://raw.githubusercontent.com/phraselock/plp-admin/main/install.sh
 ```
 
 Needs root (or sudo). The installer downloads the JAR of the latest GitHub release, asks for the settings with
-`whiptail` (port, allowed IPs, KeePass, peer store, plp-core JWT, MQTT) and installs a systemd service.
+`whiptail` (port, allowed IPs, KeePass, FIDO2 login, plp-core JWT, MQTT) and installs a systemd service.
 Run it again to update: existing settings are offered as defaults, the admin token and the ECC key pair are kept.
 `uninstall.sh` (download it by hand, there is deliberately no one-liner) removes service and files.
 
@@ -64,7 +63,7 @@ Run it again to update: existing settings are offered as defaults, the admin tok
 | nginx, FIDO2 login | `/etc/nginx/phraselock.d/plp-webauthn.conf` (`/webauthn/`, public) |
 | CA keys for issuing client certificates | symlinks in `certs/CA/service` to `/opt/phraselock/pki-scripts` (PhraseLock-Bridge) |
 | Summary of the installation | `/opt/phraselock/admin/admin-setup.txt` (root only) |
-| Public keys of the phones (KeePass sync) | the database or Redis (`peer.config.store`); listed and deleted under `/admin/keepass-device` |
+| Public keys of the phones (KeePass sync) | the database; listed and deleted under `/admin/keepass-device` |
 
 - **Replaces plp-backend and plp-custom.** They must not run at the same time (plp-custom uses the same port). If the
   installer finds them running or enabled it offers to stop and disable them (`systemctl stop` / `disable`).
@@ -126,7 +125,7 @@ user may read it (the file is created with mode 600).
 | `plp/lib/DBImport.java` | Takes over the databases of earlier versions |
 
 `UserStore`, `SmartCardUserStore`, `SmartCardCertStore`, `SmartCardTokenStore`, `KeePassUserStore`,
-`SqlitePeerConfigStore`, `PendingUserDao`, `CredentialDao` and `SessionDao` only pass the calls on to `DB`.
+`PeerConfigStore`, `PendingUserDao`, `CredentialDao`, `SessionDao` and `AdminSessionDao` only pass the calls on to `DB`.
 
 - **Change the tables:** edit `phraselock.sql`, raise `CURRENT_DB_VERSION` in `DBSqlite` and add the step from the
   previous version to `migrate()`. At the start all missing steps run in one transaction. A database with a newer version
@@ -143,13 +142,16 @@ The FIDO2 server is part of plp-admin.
 |---|---|
 | Registration codes and keys | `/admin/fido`, also at the user on the page **Users** |
 | Pages for the users | `/webauthn/register.html`, `/webauthn/login.html`, `/webauthn/dashboard.html` |
-| Endpoints | `POST /webauthn/register/start`, `/register/finish`, `/login/options`, `/login/verify`, `/logout`, `GET /webauthn/session` |
+| Endpoints | `POST /webauthn/register/start`, `/register/finish`, `/login/options`, `/login/verify`, `/logout`, `GET /webauthn/session`, `/webauthn/domain` |
 
 - **Register a key:** create the user with an email, **New code**, give the code to the user. It registers exactly one
   key on `register.html`. **Delete code** withdraws an unused code. A user can have any number of keys.
 - Your own pages can use the same endpoints; `register.html` and `login.html` in
   `src/main/resources/public/webauthn` show how.
-- A key belongs to the domain it was registered with. It stays valid as long as the domain does not change.
+- A key belongs to one domain; `register.html` shows which. Normally it is the domain of that page. `webauthn.rpid` sets
+  a domain above it for registration and login, for example `company.com`: a key registered on `admin.company.com` then
+  also works on `login.company.com`. Set it before the first key is registered: keys of another domain no longer work.
+  Do not use a domain that you share with others.
 - **nginx** (without the installer): `/webauthn/` is public, but must point to `/webauthn/` of plp-admin and never to
   `/`, otherwise `/admin/` would be reachable without the client certificate.
 
@@ -165,6 +167,30 @@ location /webauthn/ {
 
 - `webauthn.enabled=false` switches the endpoints and pages off, `webauthn.signcount.check` controls the check of the
   sign counter.
+
+## Login to the admin UI
+
+`/admin/login` accepts the FIDO key of an administrator or the admin token (`admin.token`). A session lasts 8 hours,
+**Sign out** ends it earlier. nginx still asks for the client certificate first.
+
+**Set up the login with a FIDO key:**
+
+1. Sign in with the token.
+2. **Users**: create or select the person, **New code**, and register a key with it on the page linked there.
+   The page must have the same domain as the admin UI, unless `webauthn.rpid` covers both. With an IP
+   address in the browser only the token works.
+3. **Users → Administrator → Make administrator.** All keys of this person can sign in now, also those registered later.
+   A key alone is not enough: other users with a key cannot sign in here.
+4. Optional: `admin.login.token=false` switches the token off. It takes effect after a restart and only if there is an
+   administrator with a key. If all keys are lost, set it to `true` on the server and restart.
+
+- The navigation shows who is signed in.
+- The device always asks for a fingerprint, face or PIN.
+- Archiving a person or removing the administrator ends their sessions of the admin UI at once.
+- `/admin/config?token=…` still works: it signs in and opens the page without the token in the address. This one call is
+  still in the history of the browser and in the log of nginx; the login page avoids that.
+- With an empty `admin.token` and without an administrator's key the admin UI is open to everybody with a client
+  certificate.
 
 ## Users
 

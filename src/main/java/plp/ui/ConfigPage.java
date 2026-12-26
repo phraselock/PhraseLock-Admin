@@ -10,9 +10,9 @@ public class ConfigPage
 {
   // ── Hub ──────────────────────────────────────────────────────────────────
 
-  public static String renderHub()
+  public static String renderHub(Visitor visitor)
   {
-    return Page.render("Overview", Paths.CONFIG,
+    return Page.render(visitor, "Overview", Paths.CONFIG,
       text("Users, devices and settings of this Phrase-Lock server."), "",
       div().withClass("columns").with(
         section(
@@ -50,6 +50,7 @@ public class ConfigPage
   // ── Editor ───────────────────────────────────────────────────────────────
 
   public static String renderEditor(
+    Visitor visitor,
     String pageTitle,
     String filename,
     String postUrl,
@@ -58,7 +59,7 @@ public class ConfigPage
     List<String> warnings,
     boolean saved)
   {
-    return Page.render(pageTitle, currentPath,
+    return Page.render(visitor, pageTitle, currentPath,
       span(text("Configuration file: "), span(filename).withClass("mono")), "",
 
       saved && warnings.isEmpty()

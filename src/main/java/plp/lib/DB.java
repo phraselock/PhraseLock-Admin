@@ -10,8 +10,8 @@ import java.util.Map;
  * <p>
  * To connect another database, write a class with the same methods (for example DBPostgres) and add it to DBFactory;
  * nothing else in the program has to change. The program reaches the data through UserStore, SmartCardUserStore,
- * SmartCardCertStore, SmartCardTokenStore, KeePassUserStore, SqlitePeerConfigStore, PendingUserDao, CredentialDao and
- * SessionDao, which call the methods here.
+ * SmartCardCertStore, SmartCardTokenStore, KeePassUserStore, PeerConfigStore, PendingUserDao, CredentialDao,
+ * SessionDao and AdminSessionDao, which call the methods here.
  * <p>
  * Every implementation has to guarantee: a person, a SmartCard and a FIDO user cannot be deleted while something refers
  * to them (the delete methods return false or throw), emails of persons are unique regardless of upper and lower case.
@@ -30,7 +30,10 @@ public interface DB
   UserStore.User findUserByEmail(String email) throws SQLException;
   UserStore.References references(int userId) throws SQLException;
 
-  /** In one transaction: sets the archive date, removes an open registration code and the login sessions. */
+  /** May the person sign in to the admin UI? In one transaction: false also ends the sessions of the admin UI. */
+  boolean setUserAdmin(int id, boolean admin) throws SQLException;
+
+  /** In one transaction: sets the archive date, removes an open registration code and all login sessions. */
   boolean archiveUser(int id) throws SQLException;
   boolean restoreUser(int id) throws SQLException;
   boolean deleteUser(int id) throws SQLException;
@@ -80,7 +83,7 @@ public interface DB
   boolean assignKeePassUser(int id, Integer userId) throws SQLException;
   boolean deleteKeePassUser(int id) throws SQLException;
 
-  // ── Public keys of the phones for the KeePass sync (SqlitePeerConfigStore) ─
+  // ── Public keys of the phones for the KeePass sync (PeerConfigStore) ─
 
   void writePeerConfig(String peer, String config) throws SQLException;
   String readPeerConfig(String peer) throws SQLException;
@@ -125,4 +128,19 @@ public interface DB
   void addSession(String sessionId, String webAuthnUserId) throws SQLException;
   String findSessionUserId(String sessionId) throws SQLException;
   void deleteSession(String sessionId) throws SQLException;
+
+  // ── Admin UI: administrators and their sessions (AdminSessionDao) ─────────
+
+  /** True if there is an administrator with a FIDO key who is not archived. */
+  boolean hasAdminKey() throws SQLException;
+
+  /** Id of the person, null if it is no administrator or archived. */
+  Integer findAdminId(String webAuthnUserId) throws SQLException;
+
+  /** In one transaction: deletes the expired sessions, then stores the new one. userId null: signed in with the token. Times in seconds. */
+  void addAdminSession(String sessionId, Integer userId, long now, long expiresAt) throws SQLException;
+
+  /** Null if the session is unknown or expired, or the person is no administrator any more or archived. */
+  AdminSessionDao.Session findAdminSession(String sessionId, long now) throws SQLException;
+  void deleteAdminSession(String sessionId) throws SQLException;
 }

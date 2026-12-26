@@ -33,7 +33,7 @@ public final class SessionDao
     catch (SQLException e) { Log.e("[SessionDao] delete: " + e.getMessage()); }
   }
 
-  private static String generateId()
+  static String generateId()
   {
     byte[] bytes = new byte[SESSION_BYTES];
     new SecureRandom().nextBytes(bytes);

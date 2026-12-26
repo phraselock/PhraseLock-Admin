@@ -15,14 +15,14 @@ public class SmartCardPage
   /** Digits of the serial number shown in the list. */
   private static final int SERIAL_SHOWN = 12;
 
-  public static String render(List<SmartCardUserStore.User> all, SmartCardUserStore.User selected, String defaultDomain,
+  public static String render(Visitor visitor, List<SmartCardUserStore.User> all, SmartCardUserStore.User selected, String defaultDomain,
                               List<SmartCardCertStore.Cert> certs, int defaultTtl, List<UserStore.User> persons, String error)
   {
     List<SmartCardUserStore.User> users = all.stream()
       .filter(u -> !Page.isArchived(persons, u.userId()) || selected != null && selected.id() == u.id()).toList();
     String fId    = selected != null ? String.valueOf(selected.id()) : "";
 
-    return Page.render("SmartCards", Paths.SMARTCARD,
+    return Page.render(visitor, "SmartCards", Paths.SMARTCARD,
       text("Each SmartCard has a Windows account and certificates for the virtual smart card on the phone. The QR code delivers them."),
       buildJs(),
       Page.errorNote(ErrorCode.of(error)),
@@ -52,9 +52,9 @@ public class SmartCardPage
           form().withMethod("post").withAction(Paths.SMARTCARD_SAVE).withClass("group pad").with(
             input().withType("hidden").withName("id").withValue(fId),
             div().withClass("fields").with(
-              Page.field("name",     "Name",                              selected != null ? selected.name()     : "", "e.g. Max Mustermann", false),
-              Page.field("username", "Username (SAM account name)",       selected != null ? selected.username() : "", "e.g. mmustermann", !certs.isEmpty()),
-              Page.field("email",    "Email",                             selected != null ? selected.email()    : "", "e.g. max.mustermann@company.com", false),
+              Page.field("name",     "Name",                              selected != null ? selected.name()     : "", "e.g. Jane Doe", false),
+              Page.field("username", "Username (SAM account name)",       selected != null ? selected.username() : "", "e.g. jane.doe", !certs.isEmpty()),
+              Page.field("email",    "Email",                             selected != null ? selected.email()    : "", "e.g. jane.doe@company.com", false),
               Page.field("domain",   "Domain (for UPN: username@domain)", selected != null ? selected.domain()   : defaultDomain, "e.g. example.com", false)
             ),
             div().withClass("actions").with(
@@ -154,8 +154,7 @@ public class SmartCardPage
       "function downloadP12(serial,upn){\n" +
       "  var pw=prompt('Password for the PKCS#12 of '+upn+':');\n" +
       "  if(!pw) return;\n" +
-      "  var tok=new URLSearchParams(location.search).get('token');\n" +
-      "  fetch('" + Paths.SMARTCARD_CERT_P12 + "'+(tok?'?token='+encodeURIComponent(tok):''),\n" +
+      "  fetch('" + Paths.SMARTCARD_CERT_P12 + "',\n" +
       "    {method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},\n" +
       "     body:new URLSearchParams({serial:serial,password:pw})})\n" +
       "   .then(function(r){return r.ok?r.blob():r.text().then(function(t){throw new Error(t);});})\n" +
@@ -165,8 +164,7 @@ public class SmartCardPage
       "}\n" +
       "function genEnrollQR(serial){\n" +
       "  var ttl=parseInt(document.getElementById('qr-ttl').value,10)||1;\n" +
-      "  var tok=new URLSearchParams(location.search).get('token');\n" +
-      "  var url='" + Paths.SMARTCARD_QR + "?serial='+encodeURIComponent(serial)+'&ttl='+ttl+(tok?'&token='+encodeURIComponent(tok):'');\n" +
+      "  var url='" + Paths.SMARTCARD_QR + "?serial='+encodeURIComponent(serial)+'&ttl='+ttl;\n" +
       "  fetch(url).then(function(r){return r.ok?r.json():r.text().then(function(t){throw new Error(t);});})\n" +
       "   .then(function(d){\n" +
       "     var img=document.getElementById('enroll-qr');\n" +

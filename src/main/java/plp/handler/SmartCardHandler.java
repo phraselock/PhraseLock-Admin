@@ -50,7 +50,7 @@ public class SmartCardHandler
         ? SmartCardCertStore.getInstance().findByUsername(selected.username()) : List.of();
 
       ctx.contentType(Page.CONTENT_TYPE);
-      ctx.result(SmartCardPage.render(SmartCardUserStore.getInstance().findAll(), selected, loadDefaultDomain(), certs,
+      ctx.result(SmartCardPage.render(LoginHandler.visitor(ctx), SmartCardUserStore.getInstance().findAll(), selected, loadDefaultDomain(), certs,
         SmartCardConfig.tokenTtlMinutes(), UserStore.getInstance().findAll(), ctx.queryParam(Paths.PARAM_ERROR)));
     });
 

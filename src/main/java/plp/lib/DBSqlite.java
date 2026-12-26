@@ -28,7 +28,7 @@ public final class DBSqlite implements DB
   private static final int    BUSY_TIMEOUT_MS    = 5000;
   private static final String DB_NAME            = "phraselock.db";
   private static final String SCHEMA             = "/db/phraselock.sql";
-  private static final int    CURRENT_DB_VERSION = 1;
+  private static final int    CURRENT_DB_VERSION = 2;
 
   static final DateTimeFormatter FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
@@ -95,7 +95,17 @@ public final class DBSqlite implements DB
       Log.i("[DB] Migration from version " + v + " to " + (v + 1));
       switch (v)
       {
-        // case 1 -> { try (Statement st = conn.createStatement()) { st.execute("ALTER TABLE ..."); } }
+        case 1 ->
+        {
+          update(conn, "ALTER TABLE users ADD COLUMN admin INTEGER NOT NULL DEFAULT 0");
+          update(conn, """
+            CREATE TABLE admin_sessions (
+              id         TEXT PRIMARY KEY,
+              user_id    INTEGER REFERENCES users (id) ON DELETE CASCADE,
+              expires_at INTEGER NOT NULL
+            )
+            """);
+        }
         default -> throw new SQLException("no migration from version " + v);
       }
     }
@@ -206,12 +216,12 @@ public final class DBSqlite implements DB
 
   // ── Persons ───────────────────────────────────────────────────────────────
 
-  private static final String USER = "SELECT id, name, email, updated_at, archived_at FROM users ";
+  private static final String USER = "SELECT id, name, email, updated_at, archived_at, admin FROM users ";
 
   private static UserStore.User user(ResultSet rs) throws SQLException
   {
     return new UserStore.User(rs.getInt("id"), rs.getString("name"), nullToEmpty(rs.getString("email")),
-                              rs.getString("updated_at"), rs.getString("archived_at"));
+                              rs.getString("updated_at"), rs.getString("archived_at"), rs.getInt("admin") != 0);
   }
 
   @Override
@@ -257,6 +267,19 @@ public final class DBSqlite implements DB
   }
 
   @Override
+  public boolean setUserAdmin(int id, boolean admin) throws SQLException
+  {
+    try (Connection conn = open())
+    {
+      conn.setAutoCommit(false);
+      boolean ok = update(conn, "UPDATE users SET admin = ? WHERE id = ? AND archived_at IS NULL", admin ? 1 : 0, id);
+      if (!admin) update(conn, "DELETE FROM admin_sessions WHERE user_id = ?", id);
+      conn.commit();
+      return ok;
+    }
+  }
+
+  @Override
   public boolean archiveUser(int id) throws SQLException
   {
     try (Connection conn = open())
@@ -265,6 +288,7 @@ public final class DBSqlite implements DB
       boolean ok = update(conn, "UPDATE users SET archived_at = ? WHERE id = ? AND archived_at IS NULL", now(), id);
       update(conn, "UPDATE pending_users SET reg_token = '', used = 1 WHERE person_id = ? AND used = 0", id);
       update(conn, "DELETE FROM sessions WHERE user_id IN (SELECT user_id FROM pending_users WHERE person_id = ?)", id);
+      update(conn, "DELETE FROM admin_sessions WHERE user_id = ?", id);
       conn.commit();
       return ok;
     }
@@ -653,5 +677,50 @@ public final class DBSqlite implements DB
   public void deleteSession(String sessionId) throws SQLException
   {
     update("DELETE FROM sessions WHERE id = ?", sessionId);
+  }
+
+  // ── Admin UI: administrators and their sessions ───────────────────────────
+
+  @Override
+  public boolean hasAdminKey() throws SQLException
+  {
+    return first(ID, """
+      SELECT u.id FROM users u JOIN pending_users p ON p.person_id = u.id JOIN credentials c ON c.user_id = p.user_id
+      WHERE u.admin = 1 AND u.archived_at IS NULL LIMIT 1
+      """) != null;
+  }
+
+  @Override
+  public Integer findAdminId(String webAuthnUserId) throws SQLException
+  {
+    return first(ID, "SELECT u.id FROM users u JOIN pending_users p ON p.person_id = u.id " +
+      "WHERE p.user_id = ? AND u.admin = 1 AND u.archived_at IS NULL", webAuthnUserId);
+  }
+
+  @Override
+  public void addAdminSession(String sessionId, Integer userId, long now, long expiresAt) throws SQLException
+  {
+    try (Connection conn = open())
+    {
+      conn.setAutoCommit(false);
+      update(conn, "DELETE FROM admin_sessions WHERE expires_at <= ?", now);
+      update(conn, "INSERT INTO admin_sessions (id, user_id, expires_at) VALUES (?, ?, ?)", sessionId, userId, expiresAt);
+      conn.commit();
+    }
+  }
+
+  @Override
+  public AdminSessionDao.Session findAdminSession(String sessionId, long now) throws SQLException
+  {
+    return first(rs -> new AdminSessionDao.Session((Integer) rs.getObject(1)), """
+      SELECT s.user_id FROM admin_sessions s LEFT JOIN users u ON u.id = s.user_id
+      WHERE s.id = ? AND s.expires_at > ? AND (s.user_id IS NULL OR u.admin = 1 AND u.archived_at IS NULL)
+      """, sessionId, now);
+  }
+
+  @Override
+  public void deleteAdminSession(String sessionId) throws SQLException
+  {
+    update("DELETE FROM admin_sessions WHERE id = ?", sessionId);
   }
 }

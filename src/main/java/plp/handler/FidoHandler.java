@@ -22,8 +22,8 @@ public class FidoHandler
       PendingUserDao.PendingUser u = PendingUserDao.findById(UserHandler.intParam(ctx.queryParam(Paths.PARAM_SELECT)));
       ctx.contentType(Page.CONTENT_TYPE);
       ctx.result(u != null
-        ? FidoPage.renderUser(u, CredentialDao.findByUserId(u.userId()))
-        : FidoPage.renderUsers(PendingUserDao.findAll(), ctx.queryParam(Paths.PARAM_ERROR)));
+        ? FidoPage.renderUser(LoginHandler.visitor(ctx), u, CredentialDao.findByUserId(u.userId()))
+        : FidoPage.renderUsers(LoginHandler.visitor(ctx), PendingUserDao.findAll(), ctx.queryParam(Paths.PARAM_ERROR)));
     });
 
     // ── Registration codes ──────────────────────────────────────────────────

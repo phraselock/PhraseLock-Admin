@@ -16,6 +16,7 @@ public final class ConfigKeys
   public static final String SERVER_PORT              = "server.port";
   public static final String SERVER_ALLOWED_IPS       = "server.allowedIps";
   public static final String ADMIN_TOKEN              = "admin.token";
+  public static final String ADMIN_LOGIN_TOKEN        = "admin.login.token";
   public static final String JETTY_MIN_THREADS        = "jetty.minThreads";
   public static final String JETTY_MAX_THREADS        = "jetty.maxThreads";
   public static final String CA_DIRECTORY             = "ca.directory";
@@ -25,8 +26,8 @@ public final class ConfigKeys
   public static final String PL_CORE_JWT_EC_PUB_Y     = "pl.core.jwt.ec.pub.y";
   public static final String DB_TYPE                  = "db.type";
   public static final String DB_FILE                  = "db.file";
-  public static final String PEER_CONFIG_STORE        = "peer.config.store";
   public static final String WEBAUTHN_ENABLED         = "webauthn.enabled";
+  public static final String WEBAUTHN_RPID            = "webauthn.rpid";
   public static final String WEBAUTHN_IMPORT          = "webauthn.import";
   public static final String WEBAUTHN_SIGNCOUNT_CHECK = "webauthn.signcount.check";
   public static final String BES_KEEPASS_ENABLED      = "bes.keepass.enabled";
@@ -79,6 +80,7 @@ public final class ConfigKeys
 
   public static final String DEFAULT_SERVER_PORT                      = "7070";
   public static final String DEFAULT_SERVER_ALLOWED_IPS               = "127.0.0.1,::1,[0:0:0:0:0:0:0:1]";
+  public static final String DEFAULT_ADMIN_LOGIN_TOKEN                = "true";
   public static final String DEFAULT_JETTY_MIN_THREADS                = "2";
   public static final String DEFAULT_JETTY_MAX_THREADS                = "10";
   public static final String DEFAULT_CA_DIRECTORY                     = "./certs/CA";

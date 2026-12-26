@@ -12,6 +12,8 @@ public class WebAuthnHandler
 {
   public void registerRoutes(JavalinConfig config)
   {
+    config.routes.get(Paths.WEBAUTHN_DOMAIN, WebAuthn::domain);
+
     config.routes.post(Paths.WEBAUTHN_REGISTER_START,  ctx ->
     {
       ctx.contentType("application/json; charset=UTF-8");

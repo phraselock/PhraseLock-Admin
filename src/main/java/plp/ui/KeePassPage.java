@@ -15,8 +15,8 @@ public class KeePassPage
 {
   private static final int KEY_HEX_LENGTH = 64;
 
-  public static String render(Properties mqtt, Properties keepass, List<KeePassUserStore.User> all, KeePassUserStore.User selected,
-                             List<UserStore.User> persons, String error, String token)
+  public static String render(Visitor visitor, Properties mqtt, Properties keepass, List<KeePassUserStore.User> all, KeePassUserStore.User selected,
+                             List<UserStore.User> persons, String error)
   {
     List<KeePassUserStore.User> users = all.stream()
       .filter(u -> !Page.isArchived(persons, u.userId()) || selected != null && selected.id() == u.id()).toList();
@@ -25,9 +25,9 @@ public class KeePassPage
     boolean uuidOk = uuid.length() > 10 && !uuid.contains("x");
     String  fId    = selected != null ? String.valueOf(selected.id()) : "";
 
-    return Page.render("KeePass Users", Paths.KEEPASS,
+    return Page.render(visitor, "KeePass Users", Paths.KEEPASS,
       text("Each KeePass user gets the entries of the KeePass database that carry one of the tags. The QR code sets up the phone."),
-      buildJs(mqtt, keepass, token != null ? token : ""),
+      buildJs(mqtt, keepass),
 
       // ── Status ──────────────────────────────────────────────────────────
       div().withClass("states").with(
@@ -62,12 +62,12 @@ public class KeePassPage
           form().withMethod("post").withAction(Paths.KEEPASS_SAVE).withClass("group pad").with(
             input().withType("hidden").withName("id").withValue(fId),
             div().withClass("fields").with(
-              Page.field("name",  "Name",  selected != null ? selected.name()  : "", "e.g. Max Mustermann", false),
-              Page.field("email", "Email", selected != null ? selected.email() : "", "e.g. max@company.com", false),
+              Page.field("name",  "Name",  selected != null ? selected.name()  : "", "e.g. Jane Doe", false),
+              Page.field("email", "Email", selected != null ? selected.email() : "", "e.g. jane.doe@company.com", false),
               div().withClass("wide").with(
                 label("Label (name field on your smartphone)").attr("for", "f-qrlabel"),
                 input().withType("text").withName("qr_label").withId("f-qrlabel")
-                  .withValue(selected != null ? selected.qrLabel() : "").withPlaceholder("e.g. KeePass-HMX")
+                  .withValue(selected != null ? selected.qrLabel() : "").withPlaceholder("e.g. KeePass-Office")
                   .attr("oninput", "updatePreview()")
               ),
               div().withClass("wide").with(
@@ -127,12 +127,11 @@ public class KeePassPage
       .collect(java.util.stream.Collectors.joining(","));
   }
 
-  private static String buildJs(Properties mqtt, Properties keepass, String token)
+  private static String buildJs(Properties mqtt, Properties keepass)
   {
     String xpubl = value(mqtt, ConfigKeys.BES_ID_XPUBL);
     String ypubl = value(mqtt, ConfigKeys.BES_ID_YPUBL);
     String uuid  = value(keepass, ConfigKeys.SERVICE_UUID);
-    String tokenParam = token.isBlank() ? "" : "&" + Paths.PARAM_TOKEN + "=" + Page.esc(token);
     return Page.QR_DIALOG_JS +
       "var CFG={uuid:\"" + Page.esc(uuid) + "\",x:\"" + Page.esc(xpubl) + "\",y:\"" + Page.esc(ypubl) + "\"};\n" +
       "function updatePreview(){\n" +
@@ -148,7 +147,7 @@ public class KeePassPage
       "  var tagsRaw=document.getElementById('f-tags').value;\n" +
       "  var tags=tagsRaw.split('\\n').map(function(t){return t.trim();}).filter(function(t){return t.length>0;});\n" +
       "  var img=document.getElementById('qrImage');\n" +
-      "  img.src='" + Paths.KEEPASS_QR + "?name='+label+'&tags='+encodeURIComponent(tags.join(','))+'" + tokenParam + "';\n" +
+      "  img.src='" + Paths.KEEPASS_QR + "?name='+label+'&tags='+encodeURIComponent(tags.join(','));\n" +
       "  img.style.display='block';\n" +
       "  updatePreview();\n" +
       "  openQR();\n" +

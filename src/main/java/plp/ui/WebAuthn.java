@@ -54,6 +54,20 @@ public class WebAuthn
   private static final String ATTR_REG_DISPLAY_NAME = "reg_displayname";
   private static final String ATTR_REG_RP_ID        = "reg_rpid";
   private static final String ATTR_LOGIN_CHALLENGE  = "webauthn_challenge";
+  private static final String ATTR_ADMIN_CHALLENGE  = "admin_challenge";
+
+  /** Domain the keys belong to: webauthn.rpid, otherwise the domain of the request. */
+  private static String rpId(Context ctx)
+  {
+    String configured = AppConfig.webAuthnRpId();
+    return configured.isEmpty() ? ctx.host().split(":")[0] : configured;
+  }
+
+  /** For register.html: the domain a new key will belong to. */
+  public static void domain(Context ctx)
+  {
+    ctx.json(Map.of("domain", rpId(ctx)));
+  }
 
   public static void registerStart(Context ctx)
   {
@@ -61,7 +75,7 @@ public class WebAuthn
 
     String displayname = (String) json.get("displayname");
     String user        = (String) json.get("user");
-    String rpid        = (String) json.get("rpid");
+    String rpid        = rpId(ctx);
     String device      = (String) json.get("device");
     String token       = (String) json.get("token");
 
@@ -141,7 +155,8 @@ public class WebAuthn
 
   public static void registerFinish(Context ctx)
   {
-    String rpidHost   = ctx.host().split(":")[0];
+    String host       = ctx.host().split(":")[0];
+    String rpidHost   = rpId(ctx);
     String schema = null;
     String port = null;
     schema = ctx.header("X-Forwarded-Proto");
@@ -168,7 +183,7 @@ public class WebAuthn
     RegistrationData registrationData = manager.parseRegistrationResponseJSON(json);
 
     // 5. Define origin
-    Origin origin = new Origin(buildOrigin(schema, rpidHost, port));
+    Origin origin = new Origin(buildOrigin(schema, host, port));
 
     // 6. ServerProperty
     ServerProperty serverProperty = new ServerProperty(
@@ -295,21 +310,32 @@ public class WebAuthn
 
   public static void loginOptions(Context ctx)
   {
-    String rpidHost   = ctx.host().split(":")[0];
+    loginOptions(ctx, ATTR_LOGIN_CHALLENGE, "preferred");
+  }
+
+  /** Options for the login to the admin UI. */
+  public static void adminLoginOptions(Context ctx)
+  {
+    loginOptions(ctx, ATTR_ADMIN_CHALLENGE, "required");
+  }
+
+  private static void loginOptions(Context ctx, String challengeAttribute, String userVerification)
+  {
+    String rpidHost   = rpId(ctx);
     Log.i("rpidHost: " + rpidHost);
 
     // Generate challenge
     String challenge = generateChallenge();
 
     // Store challenge in session
-    ctx.sessionAttribute(ATTR_LOGIN_CHALLENGE, challenge);
+    ctx.sessionAttribute(challengeAttribute, challenge);
 
     // Build response map
     Map<String, Object> resp = new HashMap<>();
     resp.put("challenge", challenge);
     resp.put("rpId", rpidHost);   // your domain
     resp.put("timeout", TIMEOUT_MS);
-    resp.put("userVerification", "preferred");
+    resp.put("userVerification", userVerification);
 
     ctx.json(resp);
   }
@@ -331,7 +357,32 @@ public class WebAuthn
 
   public static void loginVerify(Context ctx)
   {
-    String rpidHost   = ctx.host().split(":")[0];
+    String userId = verifyAssertion(ctx, ATTR_LOGIN_CHALLENGE);
+    if (userId == null) return;
+
+    // 11. Create persistent session cookie
+    String sessionId = SessionDao.create(userId);
+    Cookie sessionCookie = new Cookie(SESSION_COOKIE, sessionId);
+    sessionCookie.setPath("/");
+    sessionCookie.setMaxAge(SESSION_MAX_AGE_S);
+    sessionCookie.setHttpOnly(true);
+    sessionCookie.setSameSite(SameSite.STRICT);
+    ctx.cookie(sessionCookie);
+
+    ctx.json((Map.of("success", true, "reason", "none")));
+  }
+
+  /** Checks the answer of the authenticator for the admin UI. Returns the WebAuthn user ID, null if it failed (response is set). */
+  public static String adminLoginVerify(Context ctx)
+  {
+    return verifyAssertion(ctx, ATTR_ADMIN_CHALLENGE);
+  }
+
+  /** Returns the WebAuthn user ID the key belongs to. Returns null if the check failed, the response is set then. */
+  private static String verifyAssertion(Context ctx, String challengeAttribute)
+  {
+    String host       = ctx.host().split(":")[0];
+    String rpidHost   = rpId(ctx);
     String schema = null;
     String port = null;
     schema = ctx.header("X-Forwarded-Proto");
@@ -343,10 +394,11 @@ public class WebAuthn
     String json = ctx.body();
 
     // 2. Challenge from session
-    String expectedChallenge = ctx.sessionAttribute(ATTR_LOGIN_CHALLENGE);
+    String expectedChallenge = ctx.sessionAttribute(challengeAttribute);
+    ctx.sessionAttribute(challengeAttribute, null);   // valid for one attempt only
     if (expectedChallenge == null) {
       ctx.status(HttpStatus.BAD_REQUEST).json((Map.of("success", false,"reason","No challenge")));
-      return;
+      return null;
     }
 
     // 3. WebAuthnManager
@@ -366,7 +418,7 @@ public class WebAuthn
       authData = manager.parseAuthenticationResponseJSON(json);
     } catch (Exception e) {
       ctx.status(HttpStatus.BAD_REQUEST).json((Map.of("success", false,"reason","Parse failed")));
-      return;
+      return null;
     }
 
     // 5. Look up credential by credentialId (rawId)
@@ -378,11 +430,11 @@ public class WebAuthn
     CredentialDao.StoredCredential credStored = CredentialDao.findByCredentialId(credentialId);
     if (credStored == null) {
       ctx.status(HttpStatus.BAD_REQUEST).json((Map.of("success", false,"reason","Unknown credential")));
-      return;
+      return null;
     }
 
     // 6. ServerProperty bauen
-    Origin origin = new Origin(buildOrigin(schema, rpidHost, port));
+    Origin origin = new Origin(buildOrigin(schema, host, port));
     ServerProperty serverProperty = new ServerProperty(
       origin,
       rpidHost,
@@ -426,7 +478,7 @@ public class WebAuthn
       manager.verify(authData, authenticationParameters);
     } catch (Exception e) {
       ctx.status(HttpStatus.BAD_REQUEST).result("Validation failed");
-      return;
+      return null;
     }
 
     // 9. Check userHandle (discoverable credential)
@@ -435,7 +487,7 @@ public class WebAuthn
       String userHandle =  PLTool.byteArrayToHexString(authData.getUserHandle());
       if (!userHandle.equals(credStored.userId())) {
         ctx.status(HttpStatus.BAD_REQUEST).result("UserHandle mismatch");
-        return;
+        return null;
       }
     }
 
@@ -446,16 +498,7 @@ public class WebAuthn
       CredentialDao.updateSignatureCounter(credentialId,updateSignCount);
     }
 
-    // 11. Create persistent session cookie
-    String sessionId = SessionDao.create(credStored.userId());
-    Cookie sessionCookie = new Cookie(SESSION_COOKIE, sessionId);
-    sessionCookie.setPath("/");
-    sessionCookie.setMaxAge(SESSION_MAX_AGE_S);
-    sessionCookie.setHttpOnly(true);
-    sessionCookie.setSameSite(SameSite.STRICT);
-    ctx.cookie(sessionCookie);
-
-    ctx.json((Map.of("success", true, "reason", "none")));
+    return credStored.userId();
   }
 
   public static void getSession(Context ctx)

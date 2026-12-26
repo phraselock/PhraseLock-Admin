@@ -137,6 +137,8 @@
   <input type="text" id="token" placeholder="XXXXXXXX" maxlength="8"
          style="text-transform:uppercase;letter-spacing:3px;font-family:monospace;font-size:1.1rem;">
 
+  <p id="domain" class="subtitle" style="margin-top:14px;" hidden>This passkey will work for <b id="domain-name"></b></p>
+
   <button id="btn" onclick="doRegister()">Register with passkey</button>
 
   <div id="status" class="status"></div>
@@ -149,6 +151,12 @@
   // ── Configuration ────────────────────────────────────────────────────────────
   const API_BASE = '.';   // the pages are served by plp-admin itself
   // ─────────────────────────────────────────────────────────────────────────────
+
+  // the server decides which domain the key belongs to (webauthn.rpid)
+  fetch(API_BASE + '/domain').then(r => r.json()).then(d => {
+    document.getElementById('domain-name').textContent = d.domain;
+    document.getElementById('domain').hidden = false;
+  }).catch(() => {});
 
   function setStatus(msg, type) {
     const el = document.getElementById('status');
@@ -178,7 +186,6 @@
       const params = {
         displayname: document.getElementById('displayname').value.trim(),
         user:        document.getElementById('username').value.trim(),
-        rpid:        window.location.hostname,
         device:      navigator.userAgent,
         token:       document.getElementById('token').value.trim().toUpperCase()
       };

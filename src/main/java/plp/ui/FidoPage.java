@@ -1,6 +1,7 @@
 package plp.ui;
 
 import j2html.tags.DomContent;
+import plp.config.AppConfig;
 import plp.config.Paths;
 import plp.lib.CredentialDao;
 import plp.lib.PendingUserDao;
@@ -18,16 +19,17 @@ public class FidoPage
 
   // ── Pages ─────────────────────────────────────────────────────────────────
 
-  public static String renderUsers(List<PendingUserDao.PendingUser> users, String error)
+  public static String renderUsers(Visitor visitor, List<PendingUserDao.PendingUser> users, String error)
   {
-    return Page.render("FIDO Keys", Paths.FIDO,
-      text("Who may register a key, and the registration codes."), JS,
+    return Page.render(visitor, "FIDO Keys", Paths.FIDO,
+      each(text("Who may register a key, and the registration codes."),
+        AppConfig.isWebAuthnEnabled() ? each(text(" Registration page: "), registerLink(visitor)) : text("")), JS,
       Page.errorNote(ErrorCode.of(error)), usersCard(users.stream().filter(u -> !u.archived()).toList()));
   }
 
-  public static String renderUser(PendingUserDao.PendingUser u, List<CredentialDao.CredentialSummary> credentials)
+  public static String renderUser(Visitor visitor, PendingUserDao.PendingUser u, List<CredentialDao.CredentialSummary> credentials)
   {
-    return Page.render("FIDO Keys", Paths.FIDO,
+    return Page.render(visitor, "FIDO Keys", Paths.FIDO,
       span(a("← All users").withHref(Paths.FIDO).withClass("link"), text(" · User: "),
         a(u.name()).withHref(Paths.select(Paths.USER, u.id())).withClass("link"), text(u.archived() ? " (archived)" : "")), JS,
       credentialsCard(u, credentials));
@@ -163,6 +165,11 @@ public class FidoPage
         input().withType("hidden").withName("back").withValue(back),
         button("New code").withType("submit").withClass("button small")
       );
+  }
+
+  static DomContent registerLink(Visitor visitor)
+  {
+    return a(visitor.registerUrl()).withHref(Paths.WEBAUTHN_REGISTER_PAGE).withTarget("_blank").withClass("link");
   }
 
   static String userUrl(PendingUserDao.PendingUser u)

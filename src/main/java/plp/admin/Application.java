@@ -12,6 +12,7 @@ import plp.crypto.IClientCertIssuer;
 import plp.handler.ConfigHandler;
 import plp.handler.FidoHandler;
 import plp.handler.KeePassHandler;
+import plp.handler.LoginHandler;
 import plp.handler.SmartCardHandler;
 import plp.handler.UserHandler;
 import plp.handler.WebAuthnHandler;
@@ -71,11 +72,7 @@ public class Application
         if (ctx.path().startsWith(Paths.ADMIN + "/") && !ctx.path().startsWith(Paths.IMG + "/")
           && !ctx.path().startsWith(Paths.CSS + "/"))
         {
-          String token = AppConfig.adminToken();
-          if (token.isEmpty() || token.equals(ctx.queryParam(Paths.PARAM_TOKEN))) return;
-
-          ctx.status(HttpStatus.FORBIDDEN).result("Admin token required");
-          ctx.skipRemainingHandlers();
+          LoginHandler.check(ctx);
         }
       });
 
@@ -84,6 +81,7 @@ public class Application
       new PLPHandler(certIssuer).registerRoutes(config);
 
       // ── Admin UI routes (from plp-backend) ────────────────────────────────
+      new LoginHandler().registerRoutes(config);
       new UserHandler().registerRoutes(config);
       new KeePassHandler().registerRoutes(config);
       new SmartCardHandler().registerRoutes(config);

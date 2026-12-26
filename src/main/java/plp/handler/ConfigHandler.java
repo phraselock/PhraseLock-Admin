@@ -5,8 +5,8 @@ import io.javalin.config.JavalinConfig;
 import plp.config.ConfigKeys;
 import plp.config.DbType;
 import plp.config.Paths;
-import plp.config.PeerStoreType;
 import plp.lib.ConfigPathResolver;
+import plp.lib.AdminSessionDao;
 import plp.ui.ConfigPage;
 import plp.ui.Page;
 
@@ -19,6 +19,8 @@ import java.util.Properties;
 
 public class ConfigHandler
 {
+  private static final String DOMAIN = "[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)*";
+
   private static final int    MAX_PORT     = 65535;
   private static final String KEY_PATTERN  = "[0-9a-fA-F]{64}";
   private static final String UUID_PATTERN = "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}";
@@ -28,7 +30,7 @@ public class ConfigHandler
     config.routes.get(Paths.CONFIG, ctx ->
     {
       ctx.contentType(Page.CONTENT_TYPE);
-      ctx.result(ConfigPage.renderHub());
+      ctx.result(ConfigPage.renderHub(LoginHandler.visitor(ctx)));
     });
 
     // ── application.properties ────────────────────────────────────────────
@@ -37,7 +39,7 @@ public class ConfigHandler
     {
       ctx.contentType(Page.CONTENT_TYPE);
       ctx.result(ConfigPage.renderEditor(
-        "Application", ConfigKeys.APPLICATION_PROPERTIES, Paths.APPLICATION_CONFIG, Paths.APPLICATION_CONFIG,
+        LoginHandler.visitor(ctx), "Application", ConfigKeys.APPLICATION_PROPERTIES, Paths.APPLICATION_CONFIG, Paths.APPLICATION_CONFIG,
         readFile(ConfigKeys.APPLICATION_PROPERTIES), List.of(), false));
     });
 
@@ -57,7 +59,7 @@ public class ConfigHandler
 
       ctx.contentType(Page.CONTENT_TYPE);
       ctx.result(ConfigPage.renderEditor(
-        "Application", ConfigKeys.APPLICATION_PROPERTIES, Paths.APPLICATION_CONFIG, Paths.APPLICATION_CONFIG,
+        LoginHandler.visitor(ctx), "Application", ConfigKeys.APPLICATION_PROPERTIES, Paths.APPLICATION_CONFIG, Paths.APPLICATION_CONFIG,
         content != null ? content : "", w, saved));
     });
 
@@ -67,7 +69,7 @@ public class ConfigHandler
     {
       ctx.contentType(Page.CONTENT_TYPE);
       ctx.result(ConfigPage.renderEditor(
-        "KeePass", ConfigKeys.KEEPASS_PROPERTIES, Paths.KEEPASS_CONFIG, Paths.KEEPASS_CONFIG,
+        LoginHandler.visitor(ctx), "KeePass", ConfigKeys.KEEPASS_PROPERTIES, Paths.KEEPASS_CONFIG, Paths.KEEPASS_CONFIG,
         readFile(ConfigKeys.KEEPASS_PROPERTIES), List.of(), false));
     });
 
@@ -87,7 +89,7 @@ public class ConfigHandler
 
       ctx.contentType(Page.CONTENT_TYPE);
       ctx.result(ConfigPage.renderEditor(
-        "KeePass", ConfigKeys.KEEPASS_PROPERTIES, Paths.KEEPASS_CONFIG, Paths.KEEPASS_CONFIG,
+        LoginHandler.visitor(ctx), "KeePass", ConfigKeys.KEEPASS_PROPERTIES, Paths.KEEPASS_CONFIG, Paths.KEEPASS_CONFIG,
         content != null ? content : "", w, saved));
     });
 
@@ -97,7 +99,7 @@ public class ConfigHandler
     {
       ctx.contentType(Page.CONTENT_TYPE);
       ctx.result(ConfigPage.renderEditor(
-        "SmartCard", ConfigKeys.SMARTCARD_PROPERTIES, Paths.SMARTCARD_CONFIG, Paths.SMARTCARD_CONFIG,
+        LoginHandler.visitor(ctx), "SmartCard", ConfigKeys.SMARTCARD_PROPERTIES, Paths.SMARTCARD_CONFIG, Paths.SMARTCARD_CONFIG,
         readFile(ConfigKeys.SMARTCARD_PROPERTIES), List.of(), false));
     });
 
@@ -117,7 +119,7 @@ public class ConfigHandler
 
       ctx.contentType(Page.CONTENT_TYPE);
       ctx.result(ConfigPage.renderEditor(
-        "SmartCard", ConfigKeys.SMARTCARD_PROPERTIES, Paths.SMARTCARD_CONFIG, Paths.SMARTCARD_CONFIG,
+        LoginHandler.visitor(ctx), "SmartCard", ConfigKeys.SMARTCARD_PROPERTIES, Paths.SMARTCARD_CONFIG, Paths.SMARTCARD_CONFIG,
         content != null ? content : "", w, saved));
     });
 
@@ -127,7 +129,7 @@ public class ConfigHandler
     {
       ctx.contentType(Page.CONTENT_TYPE);
       ctx.result(ConfigPage.renderEditor(
-        "MQTT", ConfigKeys.MQTT_PROPERTIES, Paths.MQTT_CONFIG, Paths.MQTT_CONFIG,
+        LoginHandler.visitor(ctx), "MQTT", ConfigKeys.MQTT_PROPERTIES, Paths.MQTT_CONFIG, Paths.MQTT_CONFIG,
         readFile(ConfigKeys.MQTT_PROPERTIES), List.of(), false));
     });
 
@@ -147,7 +149,7 @@ public class ConfigHandler
 
       ctx.contentType(Page.CONTENT_TYPE);
       ctx.result(ConfigPage.renderEditor(
-        "MQTT", ConfigKeys.MQTT_PROPERTIES, Paths.MQTT_CONFIG, Paths.MQTT_CONFIG,
+        LoginHandler.visitor(ctx), "MQTT", ConfigKeys.MQTT_PROPERTIES, Paths.MQTT_CONFIG, Paths.MQTT_CONFIG,
         content != null ? content : "", w, saved));
     });
   }
@@ -201,17 +203,16 @@ public class ConfigHandler
     if (minT.matches("\\d+") && maxT.matches("\\d+") && Integer.parseInt(minT) > Integer.parseInt(maxT))
       w.add(ConfigKeys.JETTY_MIN_THREADS + " (" + minT + ") > jetty.maxThreads (" + maxT + ")");
 
-    if (p.getProperty(ConfigKeys.ADMIN_TOKEN, "").trim().isEmpty())
+    if (p.getProperty(ConfigKeys.ADMIN_TOKEN, "").trim().isEmpty() && !AdminSessionDao.hasAdminKey())
       w.add(ConfigKeys.ADMIN_TOKEN + ": not set — /admin/* routes are unprotected");
-
-    String store = p.getProperty(ConfigKeys.PEER_CONFIG_STORE, "").trim().toLowerCase();
-    if (PeerStoreType.of(store) == null)
-      w.add(ConfigKeys.PEER_CONFIG_STORE + ": unknown value \"" + store + "\" — expected: redis | sqlite");
 
     String type = p.getProperty(ConfigKeys.DB_TYPE, DbType.SQLITE.value).trim();
     if (DbType.of(type) == null)
       w.add(ConfigKeys.DB_TYPE + ": unknown value \"" + type + "\", expected: sqlite. The service will not start with this value.");
 
+    String rpId = p.getProperty(ConfigKeys.WEBAUTHN_RPID, "").trim();
+    if (!rpId.isEmpty() && !rpId.matches(DOMAIN))
+      w.add(ConfigKeys.WEBAUTHN_RPID + ": enter only the domain, without https://, port and path");
     String imp = p.getProperty(ConfigKeys.WEBAUTHN_IMPORT, "").trim();
     if (!imp.isEmpty() && !Files.exists(Path.of(imp)))
       w.add(ConfigKeys.WEBAUTHN_IMPORT + ": " + imp + " does not exist. The service will not start with this path unless the data has already been taken over.");

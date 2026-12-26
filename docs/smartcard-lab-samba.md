@@ -6,7 +6,7 @@ with a Microsoft CA). This document describes a Samba domain controller (the "DC
 test the whole chain, and how CA, KDC certificate, anchors and CRL fit together there.
 
 > **Example values.** Host names and domains in this document are placeholders: the DC is `dc.ad.example.test`
-> (domain `ad.example.test`); replace them with your own. In our lab the DC is hmx2. "PLC" in names such as
+> (domain `ad.example.test`); replace them with your own. "PLC" in names such as
 > "PLC Test CA" or `plc-test-ca.crl` stands for PhraseLock Card.
 
 The plp-admin side (issuing and revoking cards, configuration) is described in the [README](../README.md).

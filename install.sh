@@ -160,12 +160,13 @@ E_IPS="127.0.0.1,::1,[0:0:0:0:0:0:0:1]"
 E_MIN_THREADS="2"
 E_MAX_THREADS="10"
 E_ADMIN_TOKEN=""
+E_LOGIN_TOKEN="true"
 E_DB_FILE=""
 E_WEBAUTHN="true"
 E_WEBAUTHN_IMPORT=""
+E_RPID=""
 E_SIGNCOUNT=""
 E_KEEPASS_ENABLED="true"
-E_PEER_STORE="sqlite"
 E_JWT=""
 E_CORE_URL=""
 E_CORE_PUB_X=""
@@ -187,12 +188,13 @@ if [[ -f "$APP_PROPS" ]]; then
   E_MIN_THREADS=$(_get jetty.minThreads "$APP_PROPS" "$E_MIN_THREADS")
   E_MAX_THREADS=$(_get jetty.maxThreads "$APP_PROPS" "$E_MAX_THREADS")
   E_ADMIN_TOKEN=$(_get admin.token "$APP_PROPS" "")
+  E_LOGIN_TOKEN=$(_get admin.login.token "$APP_PROPS" "true")
   E_DB_FILE=$(_get db.file "$APP_PROPS" "")
   E_WEBAUTHN=$(_get webauthn.enabled "$APP_PROPS" "true")
   E_WEBAUTHN_IMPORT=$(_get webauthn.import "$APP_PROPS" "")
   E_SIGNCOUNT=$(_get webauthn.signcount.check "$APP_PROPS" "")
+  E_RPID=$(_get webauthn.rpid "$APP_PROPS" "")
   E_KEEPASS_ENABLED=$(_get bes.keepass.enabled "$APP_PROPS" "true")
-  E_PEER_STORE=$(_get peer.config.store "$APP_PROPS" "sqlite")
   E_JWT=$(_get pl.core.jwt "$APP_PROPS" "")
   E_CORE_URL=$(_get pl.core.url "$APP_PROPS" "")
   E_CORE_PUB_X=$(_get pl.core.jwt.ec.pub.x "$APP_PROPS" "")
@@ -293,16 +295,6 @@ Users can register and sign in with a passkey under
   fi
 fi
 E_SIGNCOUNT="${E_SIGNCOUNT:-true}"
-
-# Peer config store
-PEER_DEFAULT_FLAG="--defaultno"
-[[ "$E_PEER_STORE" == "redis" ]] && PEER_DEFAULT_FLAG=""
-if "$DIALOG" --title "$TITLE" $PEER_DEFAULT_FLAG --yesno \
-    "Use Redis as peer config store?\n(No = SQLite, recommended for single-host setups)" 9 60; then
-  PEER_STORE=redis
-else
-  PEER_STORE=sqlite
-fi
 
 # ---------------------------------------------------------------------------
 # Dialog: plp-core JWT. Optional: without one the certificate API refuses
@@ -499,15 +491,16 @@ server.allowedIps=${ALLOWED_IPS}
 jetty.minThreads=${E_MIN_THREADS}
 jetty.maxThreads=${MAX_THREADS}
 
-# Shared secret for /admin/* routes.
+# Token for the login to the admin UI.
 admin.token=${ADMIN_TOKEN}
+
+# false: the token is not accepted any more, administrators sign in with their FIDO key only.
+# Takes effect only if there is an administrator with a FIDO key. Way back: set it to true here and restart.
+admin.login.token=${E_LOGIN_TOKEN}
 
 # Credential sources.
 bes.keepass.enabled=${KEEPASS_ENABLED}
 bes.psono.enabled=false
-
-# Peer config store backend: redis | sqlite
-peer.config.store=${PEER_STORE}
 
 # CA files used to sign client certificates (ca.mqtt_<port>.pem / .key).
 ca.directory=./certs/CA/service
@@ -531,6 +524,12 @@ webauthn.enabled=${WEBAUTHN}
 # false = ignore the sign counter for identification.
 # Read on every login, no restart needed.
 webauthn.signcount.check=${E_SIGNCOUNT}
+
+# Domain the FIDO keys belong to, for example company.com: a key registered on admin.company.com then also works on
+# login.company.com. Allowed is the domain of the pages or a part above it, without https:// and port.
+# Empty: the domain of the page on which the key is registered.
+# Keys registered for another domain no longer work after a change: set it before the first key is registered.
+webauthn.rpid=${E_RPID}
 
 # Database of an earlier plp-fido2 (phraselockWebAuthn.db, absolute path). Its users, keys and sessions are taken over
 # once at the next start; the file is only read. Can be empty again afterwards.
@@ -736,11 +735,11 @@ Admin token:
   ${TOKEN_DISPLAY}
 
 Admin UI:
-  http://localhost:${PORT}/admin/config?token=${ADMIN_TOKEN}
+  https://<your domain>/admin/login
+  http://localhost:${PORT}/admin/login  (token only)
 
 KeePass integration: ${KEEPASS_ENABLED}
 FIDO2 login:         ${WEBAUTHN}
-Peer config store:   ${PEER_STORE}
 MQTT broker:         ${MQTT_URL}
 
 Config files (chmod 600):
@@ -786,11 +785,11 @@ ${CERT_STATUS}
 ${CA_STATUS}
 KeePass: ${KEEPASS_ENABLED}
 FIDO2 login: ${WEBAUTHN}
-Peer store: ${PEER_STORE}
 MQTT broker: ${MQTT_URL}
 
 Admin UI:
-  http://localhost:${PORT}/admin/config?token=<token>
+  https://<your domain>/admin/login
+  http://localhost:${PORT}/admin/login  (token only)
 
 Config files (chmod 600):
   ${INSTALL_DIR}/application.properties

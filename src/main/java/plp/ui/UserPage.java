@@ -23,7 +23,7 @@ public class UserPage
   /** SmartCard or KeePass entry as a line on this page. */
   private record Entry(int id, Integer userId, String title, String detail) {}
 
-  public static String render(List<UserStore.User> users, UserStore.User selected, List<SmartCardUserStore.User> smartcard,
+  public static String render(Visitor visitor, List<UserStore.User> users, UserStore.User selected, List<SmartCardUserStore.User> smartcard,
                               List<KeePassUserStore.User> keepass, PendingUserDao.PendingUser fido,
                               List<CredentialDao.CredentialSummary> keys, int activeCertificates, boolean showArchived, String error)
   {
@@ -36,7 +36,7 @@ public class UserPage
     List<Entry> accesses = keepass.stream()
       .map(e -> new Entry(e.id(), e.userId(), e.name(), e.qrLabel().isBlank() ? e.email() : e.qrLabel())).toList();
 
-    return Page.render("Users", Paths.USER,
+    return Page.render(visitor, "Users", Paths.USER,
       text("The persons, and which SmartCard, KeePass entry and FIDO keys belong to them."),
       FILTER_JS,
       ErrorCode.of(error) == ErrorCode.IN_USE && selected != null ? inUseNote(selected) : Page.errorNote(ErrorCode.of(error)),
@@ -64,7 +64,8 @@ public class UserPage
             Paths.SMARTCARD, cards),
           selected == null ? text("") : assignSection(users, selected, UserStore.KEEPASS, "KeePass", "vault",
             Paths.KEEPASS, accesses),
-          fido == null || !AppConfig.isWebAuthnEnabled() && keys.isEmpty() ? text("") : fidoSection(fido, keys)
+          fido == null || !AppConfig.isWebAuthnEnabled() && keys.isEmpty() ? text("") : fidoSection(visitor, fido, keys),
+          selected == null || selected.archived() ? text("") : adminSection(selected, keys.isEmpty())
         )
       )
     );
@@ -73,7 +74,7 @@ public class UserPage
   private static String assigned(UserStore.User u)
   {
     String s = UserStore.getInstance().references(u.id()).text();
-    return s.isEmpty() ? "Nothing assigned" : s;
+    return (u.admin() ? "Administrator · " : "") + (s.isEmpty() ? "Nothing assigned" : s);
   }
 
   private static DomContent inUseNote(UserStore.User user)
@@ -107,8 +108,8 @@ public class UserPage
       j2html.TagCreator.form().withMethod("post").withAction(Paths.USER_SAVE).withClass("group pad").with(
         input().withType("hidden").withName("id").withValue(user != null ? String.valueOf(user.id()) : ""),
         div().withClass("fields").with(
-          Page.field("name",  "Name",  user != null ? user.name()  : "", "e.g. Max Mustermann", archived),
-          Page.field("email", "Email", user != null ? user.email() : "", "e.g. max.mustermann@company.com", archived)
+          Page.field("name",  "Name",  user != null ? user.name()  : "", "e.g. Jane Doe", archived),
+          Page.field("email", "Email", user != null ? user.email() : "", "e.g. jane.doe@company.com", archived)
         ),
         div().withClass("actions").with(
           archived ? button("Restore").withType("submit").withClass("button main").attr("form", "user-restore")
@@ -170,7 +171,7 @@ public class UserPage
   }
 
   /** The registered keys and the code to register another one. */
-  private static DomContent fidoSection(PendingUserDao.PendingUser user, List<CredentialDao.CredentialSummary> keys)
+  private static DomContent fidoSection(Visitor visitor, PendingUserDao.PendingUser user, List<CredentialDao.CredentialSummary> keys)
   {
     return div(
       Page.groupTitle("FIDO Keys"),
@@ -185,7 +186,31 @@ public class UserPage
             ? p("An email is required to register a key.").withClass("empty")
             : div().withClass("row certificate").with(Page.rowStart("plus", "Registration code", span("To register a key"))).with(
                 FidoPage.codeCell(user, FidoPage.BACK_USER),
-                span().withClass("actions").with(FidoPage.newCodeForm(user, FidoPage.BACK_USER)))
+                span().withClass("actions").with(FidoPage.newCodeForm(user, FidoPage.BACK_USER))),
+        user.archived() || user.email().isEmpty() || !AppConfig.isWebAuthnEnabled() ? text("")
+          : div().withClass("row").with(Page.rowStart("device-mobile", "Registration page", span(FidoPage.registerLink(visitor))))
+      )
+    );
+  }
+
+  /** May the person sign in to this admin UI? */
+  private static DomContent adminSection(UserStore.User user, boolean noKey)
+  {
+    String detail = !user.admin() ? "Cannot sign in to this admin UI"
+      : noKey ? "Can sign in to this admin UI as soon as a FIDO key is registered"
+      : "Can sign in to this admin UI with every FIDO key above";
+    String question = user.admin() ? "Remove " + user.name() + " as administrator?"
+      : "Make " + user.name() + " an administrator? Administrators can see and change everything here.";
+    return div(
+      Page.groupTitle("Administrator"),
+      div().withClass("group").with(
+        div().withClass("row certificate").with(Page.rowStart("sliders-horizontal", user.admin() ? "Administrator" : "No administrator", span(detail))).with(
+          span().withClass("actions").with(
+            j2html.TagCreator.form().withMethod("post").withAction(Paths.USER_ADMIN).with(
+              input().withType("hidden").withName("id").withValue(String.valueOf(user.id())),
+              input().withType("hidden").withName("admin").withValue(user.admin() ? "0" : "1"),
+              button(user.admin() ? "Remove" : "Make administrator").withType("submit").withClass("button small")
+                .attr("onclick", "return confirm('" + Page.esc(question) + "')"))))
       )
     );
   }

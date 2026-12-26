@@ -16,9 +16,9 @@ public class KeePassDevicePage
   /** Digits of a public key shown in the list. */
   private static final int KEY_SHOWN = 16;
 
-  public static String render(Map<String, Set<String>> peers)
+  public static String render(Visitor visitor, Map<String, Set<String>> peers)
   {
-    return Page.render("KeePass Devices", Paths.KEEPASS_DEVICE,
+    return Page.render(visitor, "KeePass Devices", Paths.KEEPASS_DEVICE,
       text("Public keys of the phones that synchronized with this service. " +
         "A phone signs every sync request with its device key; if the key stored here is outdated " +
         "(e.g. after reinstalling the app), the request is ignored. Delete the entry, " +
@@ -52,7 +52,7 @@ public class KeePassDevicePage
     );
   }
 
-  /** Start of publ_x of each stored config (Redis may hold more than one). */
+  /** Start of publ_x of each stored config. */
   private static List<String> keysOf(Set<String> configs)
   {
     List<String> keys = new ArrayList<>();

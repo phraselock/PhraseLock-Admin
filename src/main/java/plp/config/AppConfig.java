@@ -90,7 +90,7 @@ public class AppConfig
 
   /**
    * Directory containing the customer-provided CA files
-   * ca.mqtt.&lt;port&gt;.pem / ca.mqtt.&lt;port&gt;.key.
+   * ca.mqtt_&lt;port&gt;.pem / ca.mqtt_&lt;port&gt;.key.
    */
   public static String caDirectory()
   {
@@ -148,6 +148,12 @@ public class AppConfig
     return Boolean.parseBoolean(PROPS.getProperty(ConfigKeys.WEBAUTHN_ENABLED, ConfigKeys.DEFAULT_WEBAUTHN_ENABLED).trim());
   }
 
+  /** Domain the FIDO keys belong to (relying party ID); empty: the domain of the page that is open. */
+  public static String webAuthnRpId()
+  {
+    return PROPS.getProperty(ConfigKeys.WEBAUTHN_RPID, "").trim().toLowerCase();
+  }
+
   /** Database of an earlier plp-fido2 that is taken over once; may be empty. */
   public static String webAuthnImport()
   {
@@ -167,6 +173,12 @@ public class AppConfig
     return PROPS.getProperty(ConfigKeys.ADMIN_TOKEN, "").trim();
   }
 
+  /** false: the admin UI accepts only FIDO keys, as soon as there is an administrator with one. */
+  public static boolean isTokenLoginEnabled()
+  {
+    return Boolean.parseBoolean(PROPS.getProperty(ConfigKeys.ADMIN_LOGIN_TOKEN, ConfigKeys.DEFAULT_ADMIN_LOGIN_TOKEN).trim());
+  }
+
   public static boolean isKeePassEnabled()
   {
     return Boolean.parseBoolean(PROPS.getProperty(ConfigKeys.BES_KEEPASS_ENABLED, ConfigKeys.DEFAULT_BES_KEEPASS_ENABLED));
@@ -175,10 +187,5 @@ public class AppConfig
   public static boolean isPsonoEnabled()
   {
     return Boolean.parseBoolean(PROPS.getProperty(ConfigKeys.BES_PSONO_ENABLED, ConfigKeys.DEFAULT_BES_PSONO_ENABLED));
-  }
-
-  public static String peerConfigStore()
-  {
-    return PROPS.getProperty(ConfigKeys.PEER_CONFIG_STORE, PeerStoreType.SQLITE.value).trim();
   }
 }

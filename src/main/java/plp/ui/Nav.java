@@ -2,17 +2,19 @@ package plp.ui;
 
 import j2html.tags.DomContent;
 import plp.config.Paths;
+import plp.handler.LoginHandler;
+import plp.lib.UserStore;
 
 import static j2html.TagCreator.*;
 
 public class Nav
 {
-  public static DomContent bar(String currentPath)
+  public static DomContent bar(Visitor visitor, String currentPath)
   {
     return aside().withClass("side").with(
       div().withClass("brand").with(
         img().withSrc(Paths.IMG + "/logo.png").withAlt("iPoxo IT GmbH"),
-        div(b("Phrase-Lock"), small("plp-admin"))
+        div(b("Phrase-Lock"), small("Admin-Console"))
       ),
       nav().withClass("nav").with(
         item(Paths.CONFIG,         "house",               "Overview",      currentPath),
@@ -34,6 +36,12 @@ public class Nav
         button(Icon.of("key"), text("UUID Generator")).withType("button").withClass("row")
           .attr("onclick", "openUuidModal()")
       ),
+      LoginHandler.isLoginRequired()
+        ? div().withClass("nav sign-out").with(
+            signedIn(visitor),
+            form().withMethod("post").withAction(Paths.LOGOUT)
+              .with(button(Icon.of("x"), text("Sign out")).withType("submit").withClass("row")))
+        : text(""),
 
       // ── UUID modal ──────────────────────────────────────────────────────
       div().withId("uuid-modal").withClass("dialog").with(
@@ -79,29 +87,18 @@ public class Nav
         "});" +
         "document.getElementById('uuid-modal').addEventListener('click',function(e){" +
         "  if(e.target===this)closeUuidModal();" +
-        "});" +
-        "document.addEventListener('DOMContentLoaded',function(){" +
-        "  var t=(new URLSearchParams(window.location.search)).get('token');" +
-        "  if(!t)return;" +
-        "  document.querySelectorAll('a[href]').forEach(function(a){" +
-        "    var h=a.getAttribute('href');" +
-        "    if(h&&h.startsWith('" + Paths.ADMIN + "/')){" +
-        "      var u=new URL(a.href,location.origin);" +
-        "      u.searchParams.set('token',t);" +
-        "      a.href=u.toString();" +
-        "    }" +
-        "  });" +
-        "  document.querySelectorAll('form').forEach(function(f){" +
-        "    var action=f.getAttribute('action')||'';" +
-        "    if(action.startsWith('" + Paths.ADMIN + "/')){" +
-        "      var u=new URL(f.action,location.origin);" +
-        "      u.searchParams.set('token',t);" +
-        "      f.action=u.toString();" +
-        "    }" +
-        "  });" +
         "});"
       ))
     );
+  }
+
+  /** Who is signed in; the administrator opens on the page Users. */
+  private static DomContent signedIn(Visitor visitor)
+  {
+    if (visitor.token()) return div(Icon.of("user"), span(b("Admin token"), small("Signed in"))).withClass("row who");
+    UserStore.User user = visitor.user();
+    return user == null ? text("")
+      : a(Icon.of("user"), span(b(user.name()), small(user.email()))).withHref(Paths.select(Paths.USER, user.id())).withClass("row who");
   }
 
   public static DomContent footer()

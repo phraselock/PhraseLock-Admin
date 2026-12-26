@@ -25,6 +25,7 @@ public final class Paths
   public static final String USER_ARCHIVE             = USER + "/archive";
   public static final String USER_RESTORE             = USER + "/restore";
   public static final String USER_DELETE              = USER + "/delete";
+  public static final String USER_ADMIN               = USER + "/admin";
   public static final String USER_CREATE              = USER + "/create";
   public static final String USER_ASSIGN              = USER + "/assign";
   public static final String USER_UNASSIGN            = USER + "/unassign";
@@ -45,9 +46,18 @@ public final class Paths
   public static final String FIDO_KEY_RENAME          = FIDO + "/key/rename";
   public static final String FIDO_KEY_DELETE          = FIDO + "/key/delete";
 
+  // ── Login to the admin UI, reachable without a session ────────────────────────
+
+  public static final String LOGIN         = ADMIN + "/login";
+  public static final String LOGIN_OPTIONS = LOGIN + "/options";
+  public static final String LOGIN_VERIFY  = LOGIN + "/verify";
+  public static final String LOGOUT        = ADMIN + "/logout";
+
   // ── FIDO2 login, public ───────────────────────────────────────────────────────
 
   public static final String WEBAUTHN                 = "/webauthn";
+  public static final String WEBAUTHN_REGISTER_PAGE   = WEBAUTHN + "/register.html";
+  public static final String WEBAUTHN_DOMAIN          = WEBAUTHN + "/domain";
   public static final String WEBAUTHN_REGISTER_START  = WEBAUTHN + "/register/start";
   public static final String WEBAUTHN_REGISTER_FINISH = WEBAUTHN + "/register/finish";
   public static final String WEBAUTHN_LOGIN_OPTIONS   = WEBAUTHN + "/login/options";
