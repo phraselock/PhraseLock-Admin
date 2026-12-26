@@ -6,7 +6,7 @@ import plp.lib.DBFactory;
 
 import java.io.IOException;
 
-/** Starts plp-admin like plp.admin.Main, but without MQTT, KeePass and Psono. Runs in a process of its own, see PlpAdmin. */
+/** Starts plp-admin like plp.admin.Main, but without MQTT and KeePass. Runs in a process of its own, see PlpAdmin. */
 public final class TestServer
 {
   static final int EXIT_NOT_STARTED = 1;

@@ -498,9 +498,8 @@ admin.token=${ADMIN_TOKEN}
 # Takes effect only if there is an administrator with a FIDO key. Way back: set it to true here and restart.
 admin.login.token=${E_LOGIN_TOKEN}
 
-# Credential sources.
+# Source of the credentials for the phones: KeePass (keepass.properties).
 bes.keepass.enabled=${KEEPASS_ENABLED}
-bes.psono.enabled=false
 
 # CA files used to sign client certificates (ca.mqtt_<port>.pem / .key).
 ca.directory=./certs/CA/service

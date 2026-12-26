@@ -1,5 +1,6 @@
 package plp.processor;
 
+import plp.config.ConfigKeys;
 import plp.handler.MqttService;
 import java.nio.charset.StandardCharsets;
 import java.util.Properties;
@@ -15,7 +16,7 @@ public abstract class BESCore
   {
     String value = cfg.getProperty(key);
     if (value == null || value.isBlank())
-      throw new IllegalStateException("psono.properties: Pflichtfeld '" + key + "' fehlt");
+      throw new IllegalStateException(ConfigKeys.KEEPASS_PROPERTIES + ": " + key + " is missing");
     return value.trim().replace("\"", ""); // strip surrounding quotes if present
   }
 

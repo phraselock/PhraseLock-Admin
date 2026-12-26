@@ -9,7 +9,6 @@ public final class ConfigKeys
   public static final String SMARTCARD_PROPERTIES   = "smartcard.properties";
   public static final String KEEPASS_PROPERTIES     = "keepass.properties";
   public static final String MQTT_PROPERTIES        = "mqtt.properties";
-  public static final String PSONO_PROPERTIES       = "psono.properties";
 
   // ── application.properties ────────────────────────────────────────────────────
 
@@ -31,7 +30,6 @@ public final class ConfigKeys
   public static final String WEBAUTHN_IMPORT          = "webauthn.import";
   public static final String WEBAUTHN_SIGNCOUNT_CHECK = "webauthn.signcount.check";
   public static final String BES_KEEPASS_ENABLED      = "bes.keepass.enabled";
-  public static final String BES_PSONO_ENABLED        = "bes.psono.enabled";
 
   // ── smartcard.properties ──────────────────────────────────────────────────────
 
@@ -47,7 +45,7 @@ public final class ConfigKeys
   public static final String CARD_TOKEN_SINGLEUSE             = "card.token.singleuse";
   public static final String CARD_KEY_DELETE_AFTER_ENROLLMENT = "card.key.delete.after.enrollment";
 
-  // ── keepass.properties (service.uuid also in psono.properties) ────────────────
+  // ── keepass.properties ────────────────────────────────────────────────────────
 
   public static final String SERVICE_UUID     = "service.uuid";
   public static final String KEEPASS_FILE     = "keepass.file";
@@ -67,15 +65,6 @@ public final class ConfigKeys
   public static final String BES_ID_YPUBL          = "bes.id.ypubl";
   public static final String BES_ID_DPRIV          = "bes.id.dpriv";
 
-  // ── psono.properties ──────────────────────────────────────────────────────────
-
-  public static final String PSONO_SERVER_URL  = "psono.server.url";
-  public static final String PSONO_SERVER_PUBL = "psono.server.publ";
-  public static final String PSONO_SERVER_SIGN = "psono.server.sign";
-  public static final String PSONO_API_KEY     = "psono.api.key";
-  public static final String PSONO_API_PRIV    = "psono.api.priv";
-  public static final String PSONO_API_SECR    = "psono.api.secr";
-
   // ── Default values ────────────────────────────────────────────────────────────
 
   public static final String DEFAULT_SERVER_PORT                      = "7070";
@@ -88,7 +77,6 @@ public final class ConfigKeys
   public static final String DEFAULT_WEBAUTHN_ENABLED                 = "true";
   public static final String DEFAULT_WEBAUTHN_SIGNCOUNT_CHECK         = "true";
   public static final String DEFAULT_BES_KEEPASS_ENABLED              = "true";
-  public static final String DEFAULT_BES_PSONO_ENABLED                = "false";
   public static final String DEFAULT_CARD_CERT_TYPE                   = "rsa";
   public static final String DEFAULT_CARD_CERT_BITS                   = "2048";
   public static final String DEFAULT_CARD_TOKEN_TTL_MINUTES           = "15";

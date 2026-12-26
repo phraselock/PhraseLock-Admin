@@ -9,7 +9,6 @@ build/
 /application.properties
 /keepass.properties
 /mqtt.properties
-/psono.properties
 /smartcard.properties
 /certs/CA/
 /certs/mqtt/

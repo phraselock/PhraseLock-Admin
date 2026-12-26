@@ -26,19 +26,6 @@ public class PeerCom
   final public static String MQTT_ENC_PAYLOAD_NEXT_KDBX        = "enc_payload_next_kdbx";
   final public static String MQTT_ACK_PAYLOAD_KDBX             = "ack_payload_kdbx";
 
-  /* Psono */
-  final public static String MQTT_PEER_DATA_REQUEST_PSONO       = "peer_data_request_psono";
-  final public static String MQTT_PEER_DATA_RESPONSE_PSONO      = "peer_data_response_psono";
-
-  final public static String MQTT_SKEY_NEGO_REQUEST_PSONO       = "skey_nego_request_psono";
-  final public static String MQTT_SKEY_NEGO_RESPONSE_PSONO      = "skey_nego_response_psono";
-
-  final public static String MQTT_FULL_SYNC_REQUEST_PSONO       = "full_sync_request_psono";
-
-  final public static String MQTT_ENC_PAYLOAD_PSONO             = "enc_payload_psono";
-  final public static String MQTT_ENC_PAYLOAD_NEXT_PSONO        = "enc_payload_next_psono";
-  final public static String MQTT_ACK_PAYLOAD_PSONO             = "ack_payload_psono";
-
   public List<String> credList;
   public byte[] sessionKey;
   public boolean handshakeComplete;

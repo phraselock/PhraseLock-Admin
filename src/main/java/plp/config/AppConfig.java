@@ -183,9 +183,4 @@ public class AppConfig
   {
     return Boolean.parseBoolean(PROPS.getProperty(ConfigKeys.BES_KEEPASS_ENABLED, ConfigKeys.DEFAULT_BES_KEEPASS_ENABLED));
   }
-
-  public static boolean isPsonoEnabled()
-  {
-    return Boolean.parseBoolean(PROPS.getProperty(ConfigKeys.BES_PSONO_ENABLED, ConfigKeys.DEFAULT_BES_PSONO_ENABLED));
-  }
 }

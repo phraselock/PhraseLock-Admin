@@ -155,7 +155,7 @@ class StartTest
   {
     Properties bundled = new Properties();
     for (String file : List.of(ConfigKeys.APPLICATION_PROPERTIES, ConfigKeys.SMARTCARD_PROPERTIES, ConfigKeys.KEEPASS_PROPERTIES,
-      ConfigKeys.MQTT_PROPERTIES, ConfigKeys.PSONO_PROPERTIES))
+      ConfigKeys.MQTT_PROPERTIES))
       try (InputStream in = StartTest.class.getResourceAsStream("/" + file)) { bundled.load(in); }
 
     Set<String> known = new TreeSet<>();

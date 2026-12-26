@@ -314,7 +314,7 @@ Run it from the project folder: `application.properties`, `mqtt.properties`, `ke
 The tests (`src/test/java`, JUnit) start plp-admin in a process of its own and use it like a browser; the FIDO key is
 one in software (`plp.support.FidoKey`). Port, configuration, CA and database are in a temporary directory that is
 deleted afterwards, the files in the project folder are not touched. The report is
-`build/reports/tests/test/index.html`. Not covered: MQTT, KeePass sync, Psono, the JavaScript of the pages, real phones
+`build/reports/tests/test/index.html`. Not covered: MQTT, KeePass sync, the JavaScript of the pages, real phones
 and real FIDO keys.
 
 With a new database version: put the previous `phraselock.sql` into `src/test/resources/db` and extend `StartTest`, which

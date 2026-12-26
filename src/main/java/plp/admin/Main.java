@@ -5,7 +5,6 @@ import plp.config.AppConfig;
 import plp.handler.MqttService;
 import plp.lib.DBFactory;
 import plp.processor.BESKeePass;
-import plp.processor.BESPsono;
 
 /*
   ./gradlew shadowJar
@@ -47,12 +46,6 @@ public class Main
     {
       Log.i("[Start] Launching KeePass Support");
       BESKeePass.getInstance().initialize(mqtt);
-    }
-
-    if (AppConfig.isPsonoEnabled())
-    {
-      Log.i("[Start] Launching Psono Support");
-      BESPsono.getInstance().initialize(mqtt);
     }
 
     mqtt.connect();
