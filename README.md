@@ -67,9 +67,13 @@ Run it again to update: existing settings are offered as defaults, the admin tok
 
 All certificates of an installation, who signs and checks them and how long they are valid:
 [docs/certificates.md](docs/certificates.md). The page **Certificate Authorities**
-(`/admin/authority`) shows the CAs the certificate of plp-admin for the broker, and whether the private keys are available; a key that is not on the server can be entered there.
+(`/admin/authority`) shows the CAs, the certificate of plp-admin for the broker, and whether the private keys are available; a key that is not on the server can be entered there.
 The page **Devices** (`/admin/device`) shows the phones and PCs with their certificates, each can get a name and can be blocked. The page **Client Certificates**
 (`/admin/certificate`) creates new client certificates (`.p12`) for PC, Mac and browser.
+
+**Blocking a device:** it gets no new certificate at once. For Mosquitto to refuse its existing ones too, a revocation list is needed
+(`mqtt.crl.file` in `mqtt.properties`, `crlfile` in Mosquitto). The installer does not set it up, the steps are in
+[docs/certificates.md](docs/certificates.md#blocking-a-device). Restart Mosquitto after each change, the page shows the command.
 
 - **Replaces plp-backend and plp-custom.** They must not run at the same time (plp-custom uses the same port). If the
   installer finds them running or enabled it offers to stop and disable them (`systemctl stop` / `disable`).
@@ -103,7 +107,7 @@ To go back, delete or rename the newer JAR and run it again, or set the link you
 ## Database
 
 All data is in one SQLite database, `phraselock.db` next to the JAR: users, SmartCards with certificates and private
-keys, the list of the device certificates (without keys), KeePass users, public keys of the phones, FIDO keys and the sessions of the admin UI. **It contains private keys**, only the service
+keys, the devices with their certificates (without keys), KeePass users, public keys of the phones, FIDO keys and the sessions of the admin UI. **It contains private keys**, only the service
 user may read it (the file is created with mode 600). They can be encrypted, see [Key encryption](#key-encryption).
 
 - `db.file` in `application.properties` is the absolute path of the database; the installer enters it. Empty means
@@ -157,7 +161,7 @@ program that reads the keys without plp-admin, is in [docs/certificates.md](docs
 | `resources/db/phraselock.sql` | The tables of a new SQLite database |
 | `plp/lib/DBFactory.java` | Selects the implementation (`db.type`) |
 
-`UserStore`, `SmartCardUserStore`, `SmartCardCertStore`, `DeviceCertStore`,
+`UserStore`, `SmartCardUserStore`, `SmartCardCertStore`, `DeviceStore`, `DeviceCertStore`,
 `KeePassUserStore`, `PeerConfigStore`, `PendingUserDao`, `CredentialDao`, `DatabaseStore` and `AdminSessionDao` only pass the calls on to `DB`.
 
 - **Change the tables:** edit `phraselock.sql`, raise `CURRENT_DB_VERSION` in `DBSqlite` and add the step from the
@@ -360,7 +364,7 @@ Run it from the project folder: `application.properties`, `mqtt.properties`, `ke
 ### Tests
 
 ```sh
-./gradlew test                                  # all, about half a minute
+./gradlew test                                  # all, a little more than a minute
 ./gradlew test --tests plp.ui.ListTest          # one class
 ```
 
