@@ -3,6 +3,7 @@ package plp.ui;
 import j2html.tags.DomContent;
 import plp.config.Paths;
 import plp.lib.Found;
+import plp.lib.KeyProtection;
 import plp.lib.SmartCardCertStore;
 import plp.lib.SmartCardUserStore;
 import plp.lib.UserStore;
@@ -20,14 +21,17 @@ public class SmartCardPage
   private static final int SERIAL_SHOWN = 12;
 
   public static String render(Visitor visitor, Found<SmartCardUserStore.User> users, String search, SmartCardUserStore.User selected,
-                              UserStore.User owner, String defaultDomain, List<SmartCardCertStore.Cert> certs, int defaultTtl, String error)
+                              UserStore.User owner, String defaultDomain, List<SmartCardCertStore.Cert> certs, KeyProtection.State keyState, int keys,
+                              int defaultTtl, String error)
   {
+    boolean locked = keyState == KeyProtection.State.LOCKED;
     String fId    = selected != null ? String.valueOf(selected.id()) : "";
 
     return Page.render(visitor, "SmartCards", Paths.SMARTCARD,
       text("Each SmartCard has a Windows account and certificates for the virtual smart card on the phone. The QR code delivers them."),
       SCRIPT,
       Page.errorNote(ErrorCode.of(error)),
+      div().withClass("group key-encryption").with(KeyEncryptionPage.link(keyState, keys)),
 
       div().withClass("split").with(
 
@@ -72,13 +76,13 @@ public class SmartCardPage
             .with(input().withType("hidden").withName("id").withValue(fId)),
 
           // ── Issued certificates of the selected SmartCard ───────────────
-          selected == null ? text("") : certSection(selected, certs, defaultTtl)
+          selected == null ? text("") : certSection(selected, certs, locked, defaultTtl)
         )
       )
     );
   }
 
-  private static DomContent certSection(SmartCardUserStore.User user, List<SmartCardCertStore.Cert> certs, int defaultTtl)
+  private static DomContent certSection(SmartCardUserStore.User user, List<SmartCardCertStore.Cert> certs, boolean locked, int defaultTtl)
   {
     String upn = user.username() + "@" + user.domain();
     return div(
@@ -86,10 +90,10 @@ public class SmartCardPage
       div().withClass("group").with(
         certs.isEmpty()
           ? p("None issued yet.").withClass("empty")
-          : div().withClass("scroll").with(each(certs, c -> certRow(user, c))),
+          : div().withClass("scroll").with(each(certs, c -> certRow(user, c, locked))),
         div().withClass("row").with(
           div().withClass("actions").withStyle("flex:1;").with(
-            form().withMethod("post").withAction(Paths.SMARTCARD_CERT_ISSUE).with(
+            locked ? text("") : form().withMethod("post").withAction(Paths.SMARTCARD_CERT_ISSUE).with(
               input().withType("hidden").withName("user").withValue(String.valueOf(user.id())),
               button(Icon.of("plus"), text("Issue new certificate…")).withType("submit").withClass("button")
                 .attr("data-confirm", "Issue a new certificate for " + upn + " now?")
@@ -109,7 +113,7 @@ public class SmartCardPage
     );
   }
 
-  private static DomContent certRow(SmartCardUserStore.User user, SmartCardCertStore.Cert c)
+  private static DomContent certRow(SmartCardUserStore.User user, SmartCardCertStore.Cert c, boolean locked)
   {
     boolean revoked = SmartCardCertStore.REVOKED.equals(c.status());
     return div().withClass(revoked ? "row certificate off" : "row certificate").with(
@@ -121,11 +125,11 @@ public class SmartCardPage
         Page.state(!revoked, revoked ? "Revoked " + c.revokedAt() : "Active"))
     ).with(
       span().withClass("actions").with(
-        c.deliverable() && !revoked
+        c.deliverable() && !revoked && !locked
           ? button(Icon.of("qr-code"), text("QR code")).withType("button").withClass("button small main cert-qr")
               .attr("data-url", Paths.SMARTCARD_QR).attr("data-serial", c.serialHex())
           : text(""),
-        c.deliverable() && !revoked
+        c.deliverable() && !revoked && !locked
           ? button("P12").withType("button").withClass("button small cert-p12")
               .attr("data-url", Paths.SMARTCARD_CERT_P12).attr("data-serial", c.serialHex()).attr("data-upn", c.upn())
           : text(""),

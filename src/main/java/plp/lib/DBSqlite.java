@@ -10,6 +10,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.security.GeneralSecurityException;
 import java.sql.*;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -28,7 +29,7 @@ public final class DBSqlite implements DB
   private static final int    BUSY_TIMEOUT_MS    = 5000;
   private static final String DB_NAME            = "phraselock.db";
   private static final String SCHEMA             = "/db/phraselock.sql";
-  private static final int    CURRENT_DB_VERSION = 3;
+  private static final int    CURRENT_DB_VERSION = 4;
 
   static final DateTimeFormatter FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
@@ -116,6 +117,17 @@ public final class DBSqlite implements DB
             not_after  TEXT NOT NULL
           )
           """);
+        case 3 -> update(conn, """
+          CREATE TABLE key_encryption (
+            id          INTEGER PRIMARY KEY CHECK (id = 1),
+            salt        TEXT NOT NULL,
+            memory_kb   INTEGER NOT NULL,
+            iterations  INTEGER NOT NULL,
+            parallelism INTEGER NOT NULL,
+            wrapped_key TEXT NOT NULL,
+            changed_at  TEXT NOT NULL
+          )
+          """);
         default -> throw new SQLException("no migration from version " + v);
       }
     }
@@ -161,6 +173,7 @@ public final class DBSqlite implements DB
     SQLiteConfig config = new SQLiteConfig();
     config.enforceForeignKeys(true);                                  // off by default in SQLite, for each connection
     config.setBusyTimeout(BUSY_TIMEOUT_MS);
+    config.setPragma(SQLiteConfig.Pragma.SECURE_DELETE, "true");      // overwrites deleted data, for example private keys
     config.setTransactionMode(SQLiteConfig.TransactionMode.IMMEDIATE);
     return config.createConnection("jdbc:sqlite:" + dbPath);
   }
@@ -504,6 +517,62 @@ public final class DBSqlite implements DB
   public boolean removeCertKey(String serialHex) throws SQLException
   {
     return update("UPDATE smartcard_certs SET key_pem = NULL WHERE serial_hex = ?", serialHex);
+  }
+
+  // ── Encryption of the private keys ────────────────────────────────────────
+
+  @Override
+  public int countCertKeys() throws SQLException
+  {
+    return first(rs -> rs.getInt(1), "SELECT COUNT(key_pem) FROM smartcard_certs");
+  }
+
+  @Override
+  public KeyEncryption findKeyEncryption() throws SQLException
+  {
+    return first(rs -> new KeyEncryption(rs.getString(1), rs.getInt(2), rs.getInt(3), rs.getInt(4), rs.getString(5), rs.getString(6)),
+      "SELECT salt, memory_kb, iterations, parallelism, wrapped_key, changed_at FROM key_encryption");
+  }
+
+  @Override
+  public void replaceKeyEncryption(KeyEncryption entry, KeyConverter converter) throws SQLException, GeneralSecurityException
+  {
+    try (Connection conn = open())
+    {
+      conn.setAutoCommit(false);
+      record StoredKey(String serialHex, String content) {}
+      List<StoredKey> keys = new ArrayList<>();
+      try (Statement st = conn.createStatement();
+           ResultSet rs = st.executeQuery("SELECT serial_hex, key_pem FROM smartcard_certs WHERE key_pem IS NOT NULL"))
+      {
+        while (rs.next()) keys.add(new StoredKey(rs.getString(1), rs.getString(2)));
+      }
+      for (StoredKey k : keys)
+        update(conn, "UPDATE smartcard_certs SET key_pem = ? WHERE serial_hex = ?", converter.convert(k.serialHex(), k.content()), k.serialHex());
+      update(conn, "DELETE FROM key_encryption");
+      update(conn, "INSERT INTO key_encryption (id, salt, memory_kb, iterations, parallelism, wrapped_key, changed_at) VALUES (1, ?, ?, ?, ?, ?, ?)",
+        entry.salt(), entry.memoryKb(), entry.iterations(), entry.parallelism(), entry.wrappedKey(), entry.changedAt());
+      conn.commit();
+    }
+  }
+
+  @Override
+  public void deleteKeyEncryption() throws SQLException
+  {
+    try (Connection conn = open())
+    {
+      conn.setAutoCommit(false);
+      update(conn, "UPDATE smartcard_certs SET key_pem = NULL");
+      update(conn, "DELETE FROM key_encryption");
+      conn.commit();
+    }
+  }
+
+  /** secure_delete overwrites what is deleted now, but earlier versions of plp-admin worked without it. */
+  @Override
+  public void removeDeletedData() throws SQLException
+  {
+    update("VACUUM");
   }
 
   // ── Tokens of the SmartCard QR codes ──────────────────────────────────────

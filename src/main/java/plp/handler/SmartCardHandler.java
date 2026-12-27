@@ -8,6 +8,8 @@ import plp.config.ConfigKeys;
 import plp.config.Paths;
 import plp.crypto.SmartCardCert;
 import plp.lib.ConfigPathResolver;
+import plp.lib.DBFactory;
+import plp.lib.KeyProtection;
 import plp.lib.SmartCardCertStore;
 import plp.lib.SmartCardConfig;
 import plp.lib.SmartCardTokenStore;
@@ -53,8 +55,8 @@ public class SmartCardHandler
 
       ctx.contentType(Page.CONTENT_TYPE);
       ctx.result(SmartCardPage.render(LoginHandler.visitor(ctx), SmartCardUserStore.getInstance().search(search), search, selected,
-        selected != null ? UserHandler.person(selected.userId()) : null, loadDefaultDomain(), certs,
-        SmartCardConfig.tokenTtlMinutes(), ctx.queryParam(Paths.PARAM_ERROR)));
+        selected != null ? UserHandler.person(selected.userId()) : null, loadDefaultDomain(), certs, KeyProtection.getInstance().state(),
+        DBFactory.getInstance().countCertKeys(), SmartCardConfig.tokenTtlMinutes(), ctx.queryParam(Paths.PARAM_ERROR)));
     });
 
     // ── Save ──────────────────────────────────────────────────────────────────
@@ -92,6 +94,7 @@ public class SmartCardHandler
 
     config.routes.get(Paths.SMARTCARD_QR, ctx ->
     {
+      if (refusedWhileLocked(ctx)) return;
       try
       {
         SmartCardCertStore.Cert cert = SmartCardCertStore.getInstance().findBySerial(ctx.queryParam("serial"));
@@ -141,6 +144,11 @@ public class SmartCardHandler
     {
       String    userId = ctx.formParam("user");
       ErrorCode error  = null;
+      if (KeyProtection.getInstance().isLocked())
+      {
+        UserHandler.redirect(ctx, PAGE, UserHandler.intParam(userId), ErrorCode.KEYS_LOCKED);
+        return;
+      }
       try
       {
         SmartCardUserStore.User user = SmartCardUserStore.getInstance().findById(Integer.parseInt(userId));
@@ -161,6 +169,7 @@ public class SmartCardHandler
 
     config.routes.post(Paths.SMARTCARD_CERT_P12, ctx ->
     {
+      if (refusedWhileLocked(ctx)) return;
       try
       {
         String password = ctx.formParam("password");
@@ -208,6 +217,14 @@ public class SmartCardHandler
   }
 
   // ── Helpers ───────────────────────────────────────────────────────────────
+
+  /** For the requests of the scripts: they show the text. */
+  private static boolean refusedWhileLocked(io.javalin.http.Context ctx)
+  {
+    if (!KeyProtection.getInstance().isLocked()) return false;
+    ctx.status(HttpStatus.CONFLICT).result(ErrorCode.KEYS_LOCKED.message);
+    return true;
+  }
 
   /** Writes the revocation list. Returns false if that is not possible, for example without the key of the CA. */
   static boolean updateCrl()

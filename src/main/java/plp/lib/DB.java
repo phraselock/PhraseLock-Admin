@@ -1,5 +1,6 @@
 package plp.lib;
 
+import java.security.GeneralSecurityException;
 import java.sql.SQLException;
 import java.util.Date;
 import java.util.List;
@@ -66,6 +67,31 @@ public interface DB
   /** Deletes the certificate only if it is revoked. */
   boolean deleteRevokedCert(String serialHex) throws SQLException;
   boolean removeCertKey(String serialHex) throws SQLException;
+
+  // ── Encryption of these private keys (KeyProtection) ──────────────────────
+
+  /** salt and the next three values: how the password becomes a key. wrappedKey: the AES key, encrypted with it. */
+  record KeyEncryption(String salt, int memoryKb, int iterations, int parallelism, String wrappedKey, String changedAt) {}
+
+  /** Returns the new content for a stored private key. */
+  interface KeyConverter
+  {
+    String convert(String serialHex, String stored) throws GeneralSecurityException;
+  }
+
+  int countCertKeys() throws SQLException;
+
+  /** Null if the private keys are not encrypted. */
+  KeyEncryption findKeyEncryption() throws SQLException;
+
+  /** In one transaction: converts all private keys and stores the entry. */
+  void replaceKeyEncryption(KeyEncryption entry, KeyConverter converter) throws SQLException, GeneralSecurityException;
+
+  /** In one transaction: deletes the entry and all private keys. */
+  void deleteKeyEncryption() throws SQLException;
+
+  /** Afterwards the files of the database contain nothing that has been deleted or replaced. */
+  void removeDeletedData() throws SQLException;
 
   // ── Tokens of the SmartCard QR codes (SmartCardTokenStore) ────────────────
 

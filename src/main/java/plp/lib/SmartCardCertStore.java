@@ -2,11 +2,12 @@ package plp.lib;
 
 import com.ipoxo.plcore.lib.Log;
 
+import java.security.GeneralSecurityException;
 import java.sql.SQLException;
 import java.util.List;
 
 /**
- * Register of issued SmartCard certificates with their private keys.
+ * Register of issued SmartCard certificates with their private keys, which KeyProtection encrypts and decrypts.
  * The CRL is derived from the rows with status 'revoked'.
  */
 public class SmartCardCertStore
@@ -31,11 +32,15 @@ public class SmartCardCertStore
 
   private SmartCardCertStore() {}
 
+  /** Throws if the certificate cannot be stored, for example because the private keys are locked. */
   public void add(String serialHex, String username, String upn, java.util.Date notAfter,
-                  String keyPem, String certPem, String guid)
+                  String keyPem, String certPem, String guid) throws SQLException, GeneralSecurityException
   {
-    try { db().addCert(serialHex, username, upn, notAfter, keyPem, certPem, guid); }
-    catch (SQLException e) { Log.e("[SmartCardCertStore] add: " + e.getMessage()); }
+    KeyProtection protection = KeyProtection.getInstance();
+    synchronized (protection)
+    {
+      db().addCert(serialHex, username, upn, notAfter, protection.toStored(serialHex, keyPem), certPem, guid);
+    }
   }
 
   public List<Cert> findByUsername(String username)
@@ -83,11 +88,19 @@ public class SmartCardCertStore
     catch (SQLException e) { Log.e("[SmartCardCertStore] findBySerial: " + e.getMessage()); return null; }
   }
 
-  /** Returns the stored key and certificate, or null for certificates issued before they were kept. */
+  /** Returns the key and certificate, or null: there is no key (any more), or the private keys are locked. */
   public KeyCert getKeyCert(String serialHex)
   {
-    try { return db().findKeyCert(serialHex); }
-    catch (SQLException e) { Log.e("[SmartCardCertStore] getKeyCert: " + e.getMessage()); return null; }
+    KeyProtection protection = KeyProtection.getInstance();
+    try
+    {
+      synchronized (protection)
+      {
+        KeyCert stored = db().findKeyCert(serialHex);
+        return stored == null ? null : new KeyCert(protection.fromStored(serialHex, stored.keyPem()), stored.certPem());
+      }
+    }
+    catch (SQLException | GeneralSecurityException e) { Log.e("[SmartCardCertStore] getKeyCert: " + e.getMessage()); return null; }
   }
 
   /** Key type and length of the certificate's public key for the admin list, for example "RSA 3072" or "EC 256"; "–" if unknown. */

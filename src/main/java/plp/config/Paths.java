@@ -16,6 +16,7 @@ public final class Paths
   public static final String FIDO               = ADMIN + "/fido";
   public static final String AUTHORITY          = ADMIN + "/authority";
   public static final String CERTIFICATE        = ADMIN + "/certificate";
+  public static final String KEY_ENCRYPTION     = SMARTCARD + "/encryption";
   public static final String KEEPASS_DEVICE     = ADMIN + "/keepass-device";
   public static final String APPLICATION_CONFIG = ADMIN + "/appconfig";
   public static final String MQTT_CONFIG        = ADMIN + "/mqttconfig";
@@ -49,6 +50,11 @@ public final class Paths
   public static final String KEEPASS_DEVICE_DELETE    = KEEPASS_DEVICE + "/delete";
   public static final String AUTHORITY_KEY            = AUTHORITY + "/key";
   public static final String AUTHORITY_KEY_FORGET     = AUTHORITY + "/key/forget";
+  public static final String KEY_ENCRYPTION_SET       = KEY_ENCRYPTION + "/set";
+  public static final String KEY_ENCRYPTION_UNLOCK    = KEY_ENCRYPTION + "/unlock";
+  public static final String KEY_ENCRYPTION_FORGET    = KEY_ENCRYPTION + "/forget";
+  public static final String KEY_ENCRYPTION_CHANGE    = KEY_ENCRYPTION + "/change";
+  public static final String KEY_ENCRYPTION_RESET     = KEY_ENCRYPTION + "/reset";
   public static final String CERTIFICATE_P12          = CERTIFICATE + "/p12";
   public static final String FIDO_NEW_CODE            = FIDO + "/newcode";
   public static final String FIDO_DELETE_CODE         = FIDO + "/deletecode";

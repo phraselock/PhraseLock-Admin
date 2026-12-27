@@ -1,4 +1,4 @@
--- Tables of plp-admin for SQLite (DBSqlite), version 3.
+-- Tables of plp-admin for SQLite (DBSqlite), version 4.
 -- A new database is created from this file. If something changes here, raise CURRENT_DB_VERSION in DBSqlite and add the
 -- step from the previous version to DBSqlite.migrate(), so that existing databases get the same change.
 -- Statements are separated by a line that contains only a semicolon.
@@ -27,7 +27,7 @@ CREATE TABLE smartcard_users (
   user_id    INTEGER REFERENCES users (id) ON DELETE RESTRICT
 )
 ;
--- Certificates of the SmartCards with their private keys. The CRL is derived from the rows with status 'revoked'.
+-- Certificates of the SmartCards with their private keys (key_pem, encrypted if there is a row in key_encryption). The CRL is derived from the rows with status 'revoked'.
 CREATE TABLE smartcard_certs (
   serial_hex   TEXT PRIMARY KEY,
   smartcard_id INTEGER NOT NULL REFERENCES smartcard_users (id) ON DELETE RESTRICT,
@@ -42,6 +42,17 @@ CREATE TABLE smartcard_certs (
 )
 ;
 CREATE INDEX smartcard_certs_idx01 ON smartcard_certs (smartcard_id)
+;
+-- Encryption of the private keys, one row or none. wrapped_key: the AES key, encrypted with the password (Argon2id).
+CREATE TABLE key_encryption (
+  id          INTEGER PRIMARY KEY CHECK (id = 1),
+  salt        TEXT NOT NULL,
+  memory_kb   INTEGER NOT NULL,
+  iterations  INTEGER NOT NULL,
+  parallelism INTEGER NOT NULL,
+  wrapped_key TEXT NOT NULL,
+  changed_at  TEXT NOT NULL
+)
 ;
 -- Tokens of the SmartCard QR codes (times in milliseconds)
 CREATE TABLE smartcard_tokens (

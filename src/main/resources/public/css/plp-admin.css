@@ -38,6 +38,8 @@ footer { color: var(--secondary); font-size: 12px; text-align: center; padding: 
 .group-title { color: var(--secondary); font-size: 13px; font-weight: 400; text-transform: uppercase; margin: 18px 12px 6px; }
 .group { background: #fff; border-radius: var(--group-corner); overflow: hidden; }
 .pad { padding: 16px 18px 18px; }
+.pad > p:first-child { margin-top: 0; }
+.key-encryption { margin-bottom: 14px; }
 
 /* row: symbol tile, title, second line, control at the end */
 .row { display: flex; align-items: center; gap: 12px; padding: 9px 14px 9px 12px; position: relative; }

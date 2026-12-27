@@ -156,7 +156,7 @@ public class PLPHandler
     SmartCardCertStore.KeyCert kc = certs.getKeyCert(entry.serialHex());
     if (meta == null || kc == null || !SmartCardCertStore.ACTIVE.equals(meta.status()))
     {
-      Log.d("smartCard: certificate not available (revoked or no stored key)");
+      Log.d("smartCard: certificate not available (revoked, no stored key or the private keys are locked)");
       return PLPResponse.invalid(ccrt);
     }
 

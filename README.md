@@ -104,7 +104,7 @@ To go back, delete or rename the newer JAR and run it again, or set the link you
 
 All data is in one SQLite database, `phraselock.db` next to the JAR: users, SmartCards with certificates and private
 keys, the list of the device certificates (without keys), KeePass users, public keys of the phones, FIDO keys and sessions. **It contains private keys**, only the service
-user may read it (the file is created with mode 600).
+user may read it (the file is created with mode 600). They can be encrypted, see [Key encryption](#key-encryption).
 
 - `db.file` in `application.properties` is the absolute path of the database; the installer enters it. Empty means
   `phraselock.db` next to the JAR. The directory must exist and be
@@ -119,6 +119,30 @@ user may read it (the file is created with mode 600).
   so that you can revoke them.
 - References are protected by the database itself (foreign keys): a user with entries and a SmartCard with
   certificates cannot be deleted.
+
+### Key encryption
+
+The page **SmartCard Key Encryption** (`/admin/smartcard-user/encryption`, opened from the page **SmartCards**, which also shows the state)
+sets a password for the private keys of the SmartCards (`smartcard_certs.key_pem`).
+It protects copies, backups and snapshots of the database. It does not protect against someone who is root on the running server.
+
+- **Until a password is set nothing changes**, the keys are stored as they are. **Encrypt keys** encrypts all of them in one transaction
+  and removes the previous content from the database file.
+- **After each start of plp-admin** the password has to be entered once (**Unlock**). Until then no SmartCard can be issued or
+  delivered (QR code, P12). Revoking, sign-in, KeePass, FIDO and the certificates of phones and PCs work without it.
+- **Forget password** locks the keys again without a restart, for example after a card has been delivered. They stay encrypted in the
+  database, **Unlock** makes them usable again.
+- **Change password** asks for the current one. It also creates a new AES key and encrypts all private keys again.
+- **Lost password:** the private keys are lost, nobody can recover them. **Delete private keys** removes them and the password.
+  SmartCards that are on a phone keep working, another phone needs a new certificate.
+- **Older copies are not changed.** Delete backups and the databases of earlier versions (`smartcard-users.db`), or keep them as safe as
+  the keys. After a change of the password a backup still opens with the password that was valid at that time.
+- The keys of the CAs and the key for the MQTT broker are files and are not covered, see [docs/certificates.md](docs/certificates.md).
+
+How it works: a random AES-256 key encrypts each private key (AES-GCM, bound to the serial number of its certificate). The table
+`key_encryption` holds this AES key, encrypted with a key that Argon2id derives from the password. In the clear it exists only in the
+memory of plp-admin. The code is in `plp.lib.KeyProtection` and `plp.crypto.KeyCipher`; the exact format, with a
+program that reads the keys without plp-admin, is in [docs/certificates.md](docs/certificates.md#reading-encrypted-smartcard-keys).
 
 ### Structure, versions and other databases
 
@@ -239,7 +263,7 @@ uses CA, certificates and CRL is described in [docs/smartcard-lab-samba.md](docs
 
 `/admin/smartcard-user`, select a SmartCard, section Certificates:
 
-1. **Issue new certificate…** (confirmation popup) creates key + certificate and stores both as PEM in
+1. **Issue new certificate…** (confirmation popup) creates key + certificate and stores both in
    the database. Nothing else happens.
 2. **QR code** (per certificate row, QR valid for N minutes) creates an enrollment token for exactly that
    certificate and shows a popup with the JSON `{"smartcard":{"token":"…","upn":"…","guid":"…"}}` (the guid is created when the certificate is issued and stored with it) plus the QR code. Only one token
@@ -285,8 +309,8 @@ Settings:
 - `card.key.delete.after.enrollment` – `true`: delete the card's private key from the database after delivery to the
   phone, so it exists only in the phone's keystore (a new phone then needs a new certificate); `false` (default): keep it
 
-The private key of each card is stored unencrypted in the database (unless
-`card.key.delete.after.enrollment=true` removes it after delivery), so protect that file
+The private key of each card is stored in the database, unless `card.key.delete.after.enrollment=true` removes it after
+delivery. Without a password for the [key encryption](#key-encryption) it is not encrypted, so protect that file
 (the server generates the key because the phone side is endpoint-agnostic and iOS cannot create RSA CSRs).
 
 ---

@@ -1,5 +1,7 @@
 package plp.ui;
 
+import plp.lib.KeyProtection;
+
 /** Result of an action that a page shows: the code in the address (parameter error) and its text. */
 public enum ErrorCode
 {
@@ -26,6 +28,17 @@ public enum ErrorCode
     "Not taken: this is not a private key in PEM format, or its password is wrong."),
   KEY_WRONG("key-wrong",
     "Not taken: this key does not belong to this CA."),
+  PASSWORD_WRONG("password-wrong",
+    "The password is wrong."),
+  PASSWORD_SHORT("password-short",
+    "Not saved: the password needs at least " + KeyProtection.MIN_PASSWORD_LENGTH + " characters."),
+  PASSWORDS_DIFFER("passwords-differ",
+    "Not saved: the two entries of the new password are not the same."),
+  KEYS_LOCKED("keys-locked",
+    "The private keys of the SmartCards are locked. Enter the password on the page SmartCards, SmartCard Key Encryption."),
+  KEYS_REMAIN("keys-remain",
+    "Saved, but the database file may still contain the previous private keys. The cause is in the log of plp-admin. " +
+    "Set the password once more to repeat the clean-up."),
   P12_FAILED("p12",
     "No .p12 created. Name and password are required; for other causes see the log of plp-admin."),
   CERT_FAILED("cert",
