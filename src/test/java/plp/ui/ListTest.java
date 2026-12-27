@@ -72,8 +72,10 @@ class ListTest
     plp.update("UPDATE users SET webauthn_id = hex(randomblob(16)) WHERE name LIKE 'User %'");
     plp.update("INSERT INTO peer_config SELECT 'dev-' || substr(name, 6), '{\"publ_x\":\"00\"}' FROM users WHERE name LIKE 'User %'");
     plp.update("""
-      INSERT INTO device_certs SELECT 'ab' || hex(randomblob(16)), 'dev-' || substr(name, 6), 'ios', '8883', '2026-01-01 10:00:00', '2036-01-01 10:00:00'
-      FROM users WHERE name LIKE 'User %'
+      INSERT INTO devices (dev_id, os, created_at, updated_at) SELECT 'dev-' || substr(name, 6), 'ios', '2026', '2026' FROM users WHERE name LIKE 'User %'
+      """);
+    plp.update("""
+      INSERT INTO device_certs SELECT 'ab' || hex(randomblob(16)), id, '8883', '2026-01-01 10:00:00', '2036-01-01 10:00:00' FROM devices
       """);
   }
 
@@ -111,7 +113,7 @@ class ListTest
     Paths.KEEPASS        + ",user-list,u4998@,'5,000'",
     Paths.FIDO           + ",fido-list,u4998@,'5,002'",
     Paths.KEEPASS_DEVICE + ",device-list,dev-4998,'5,000'",
-    Paths.CERTIFICATE    + ",certificate-list,dev-4998,'5,000'"})
+    Paths.DEVICE         + ",device-list,dev-4998,'5,000'"})
   void listIsLimitedAndSearchFindsTheRest(String path, String listId, String search, String total)
   {
     String page = assertTimeout(Duration.ofSeconds(3), () -> plp.page(path));
@@ -140,7 +142,7 @@ class ListTest
       assertContains(empty.page(Paths.KEEPASS), "No KeePass users yet.");
       assertContains(empty.page(Paths.FIDO), "No users yet. Create them");
       assertContains(empty.page(Paths.KEEPASS_DEVICE), "No devices yet.");
-      assertContains(empty.page(Paths.CERTIFICATE), "No certificates yet.");
+      assertContains(empty.page(Paths.DEVICE), "No devices yet.");
     }
   }
 

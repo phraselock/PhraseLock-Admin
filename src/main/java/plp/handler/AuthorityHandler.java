@@ -55,8 +55,9 @@ public class AuthorityHandler
     HandedKeys.keep(certificate, key);
     Log.i("[AuthorityHandler] Key entered: " + ca.purpose());
 
-    // cards may have been revoked while the key was missing
+    // cards may have been revoked, devices blocked while the key was missing
     if (ca.purpose() == CertificateFile.Purpose.SMARTCARD && !SmartCardHandler.updateCrl()) return ErrorCode.CRL_FAILED;
+    if (ca.purpose() == CertificateFile.Purpose.MQTT && !DeviceHandler.updateCrl()) return ErrorCode.DEVICE_CRL_FAILED;
     return null;
   }
 

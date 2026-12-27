@@ -26,7 +26,7 @@ public final class DBSqlite implements DB
   private static final int    BUSY_TIMEOUT_MS    = 5000;
   private static final String DB_NAME            = "phraselock.db";
   private static final String SCHEMA             = "/db/phraselock.sql";
-  private static final int    CURRENT_DB_VERSION = 8;
+  private static final int    CURRENT_DB_VERSION = 10;
 
   static final DateTimeFormatter FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
@@ -132,6 +132,8 @@ public final class DBSqlite implements DB
         case 5 -> update(conn, "DROP TABLE smartcard_tokens");   // in the memory, see SmartCardTokenStore
         case 6 -> update(conn, "DROP TABLE imported");           // databases of earlier versions are not taken over any more
         case 7 -> mergePendingUsers(conn);
+        case 8 -> createDevices(conn);
+        case 9 -> update(conn, "ALTER TABLE devices ADD COLUMN blocked_at TEXT");
         default -> throw new SQLException("no migration from version " + v);
       }
     }
@@ -173,6 +175,44 @@ public final class DBSqlite implements DB
     update(conn, "CREATE INDEX credentials_idx01 ON credentials (user_id)");
     update(conn, "DROP TABLE sessions");
     update(conn, "DROP TABLE pending_users");
+  }
+
+  /** Until version 8 the device ID and the system were stored with each certificate. */
+  private static void createDevices(Connection conn) throws SQLException
+  {
+    update(conn, """
+      CREATE TABLE devices (
+        id         INTEGER PRIMARY KEY AUTOINCREMENT,
+        dev_id     TEXT NOT NULL UNIQUE,
+        name       TEXT,
+        os         TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+      """);
+    update(conn, """
+      INSERT INTO devices (dev_id, os, created_at, updated_at)
+      SELECT dev_id, (SELECT l.os FROM device_certs l WHERE l.dev_id = c.dev_id ORDER BY l.issued_at DESC, l.rowid DESC LIMIT 1),
+             MIN(issued_at), MIN(issued_at)
+      FROM device_certs c GROUP BY dev_id ORDER BY MIN(issued_at)
+      """);
+    update(conn, "ALTER TABLE device_certs RENAME TO device_certs_old");
+    update(conn, """
+      CREATE TABLE device_certs (
+        serial_hex TEXT PRIMARY KEY,
+        device_id  INTEGER NOT NULL REFERENCES devices (id) ON DELETE RESTRICT,
+        port       TEXT NOT NULL,
+        issued_at  TEXT NOT NULL,
+        not_after  TEXT NOT NULL
+      )
+      """);
+    update(conn, """
+      INSERT INTO device_certs
+      SELECT c.serial_hex, d.id, c.port, c.issued_at, c.not_after
+      FROM device_certs_old c JOIN devices d ON d.dev_id = c.dev_id ORDER BY c.rowid
+      """);
+    update(conn, "DROP TABLE device_certs_old");
+    update(conn, "CREATE INDEX device_certs_idx01 ON device_certs (device_id)");
   }
 
   private static int version(Connection conn) throws SQLException
@@ -616,20 +656,76 @@ public final class DBSqlite implements DB
 
   // ── Certificates of the phones and PCs for the MQTT broker ────────────────
 
-  @Override
-  public void addDeviceCert(String serialHex, String devId, String os, String port, Date notAfter) throws SQLException
+  private static final String DEVICE = "SELECT id, dev_id, name, os, created_at, updated_at, blocked_at, " +
+    "(SELECT COUNT(*) FROM device_certs WHERE device_id = devices.id) AS certs, COUNT(*) OVER () AS total FROM devices ";
+
+  private static DeviceStore.Device device(ResultSet rs) throws SQLException
   {
-    update("INSERT INTO device_certs (serial_hex, dev_id, os, port, issued_at, not_after) VALUES (?, ?, ?, ?, ?, ?)",
-      serialHex, devId, os, port, now(), text(notAfter));
+    return new DeviceStore.Device(rs.getInt("id"), rs.getString("dev_id"), nullToEmpty(rs.getString("name")), rs.getString("os"),
+                                  rs.getString("created_at"), rs.getString("updated_at"), rs.getString("blocked_at"), rs.getInt("certs"));
   }
 
   @Override
-  public Found<DeviceCertStore.Cert> searchDeviceCerts(String search, int limit) throws SQLException
+  public Found<DeviceStore.Device> searchDevices(String search, int limit) throws SQLException
   {
-    return search(rs -> new DeviceCertStore.Cert(rs.getString("serial_hex"), rs.getString("dev_id"), rs.getString("os"), rs.getString("port"),
-                                                 rs.getString("issued_at"), rs.getString("not_after")),
-      "SELECT *, COUNT(*) OVER () AS total FROM device_certs WHERE CONTAINS_TEXT(dev_id, ?) OR CONTAINS_TEXT(serial_hex, ?) " +
-      "ORDER BY issued_at DESC, rowid DESC LIMIT ?", search, search, limit);
+    return search(DBSqlite::device, DEVICE +
+      "WHERE CONTAINS_TEXT(dev_id, ?) OR CONTAINS_TEXT(IFNULL(name, ''), ?) " +
+      "OR id IN (SELECT device_id FROM device_certs WHERE CONTAINS_TEXT(serial_hex, ?)) " +
+      "ORDER BY name IS NULL, name COLLATE NOCASE, id DESC LIMIT ?", search, search, search, limit);
+  }
+
+  @Override
+  public DeviceStore.Device findDevice(int id) throws SQLException
+  {
+    return first(DBSqlite::device, DEVICE + "WHERE id = ?", id);
+  }
+
+  @Override
+  public boolean renameDevice(int id, String name) throws SQLException
+  {
+    return update("UPDATE devices SET name = ?, updated_at = ? WHERE id = ?", emptyToNull(name), now(), id);
+  }
+
+  @Override
+  public boolean setDeviceBlocked(int id, boolean blocked) throws SQLException
+  {
+    String now = now();
+    return update("UPDATE devices SET blocked_at = ?, updated_at = ? WHERE id = ? AND (blocked_at IS NULL) = ?", blocked ? now : null, now, id, blocked);
+  }
+
+  @Override
+  public boolean isDeviceBlocked(String devId) throws SQLException
+  {
+    return first(rs -> true, "SELECT 1 FROM devices WHERE dev_id = ? COLLATE NOCASE AND blocked_at IS NOT NULL", devId) != null;
+  }
+
+  @Override
+  public List<DeviceCertStore.Revoked> revokedDeviceCerts(String port) throws SQLException
+  {
+    return list(rs -> new DeviceCertStore.Revoked(rs.getString("serial_hex"), rs.getString("blocked_at")),
+      "SELECT serial_hex, blocked_at FROM device_certs JOIN devices ON id = device_id WHERE blocked_at IS NOT NULL AND port = ? ORDER BY serial_hex", port);
+  }
+
+  @Override
+  public void addDeviceCert(String serialHex, String devId, String os, String port, Date notAfter) throws SQLException
+  {
+    String now = now();
+    try (Connection conn = open())
+    {
+      conn.setAutoCommit(false);
+      update(conn, "INSERT INTO devices (dev_id, os, created_at, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT (dev_id) DO UPDATE SET os = excluded.os",
+        devId, os, now, now);
+      update(conn, "INSERT INTO device_certs (serial_hex, device_id, port, issued_at, not_after) SELECT ?, id, ?, ?, ? FROM devices WHERE dev_id = ?",
+        serialHex, port, now, text(notAfter), devId);
+      conn.commit();
+    }
+  }
+
+  @Override
+  public List<DeviceCertStore.Cert> deviceCerts(int deviceId) throws SQLException
+  {
+    return list(rs -> new DeviceCertStore.Cert(rs.getString("serial_hex"), rs.getString("port"), rs.getString("issued_at"), rs.getString("not_after")),
+      "SELECT * FROM device_certs WHERE device_id = ? ORDER BY issued_at DESC, rowid DESC", deviceId);
   }
 
   // ── KeePass users ─────────────────────────────────────────────────────────
@@ -713,8 +809,9 @@ public final class DBSqlite implements DB
   @Override
   public Found<PeerConfigStore.Peer> searchPeerConfigs(String search, int limit) throws SQLException
   {
-    return search(rs -> new PeerConfigStore.Peer(rs.getString("peer"), rs.getString("config")),
-      "SELECT peer, config, COUNT(*) OVER () AS total FROM peer_config WHERE CONTAINS_TEXT(peer, ?) ORDER BY peer LIMIT ?", search, limit);
+    return search(rs -> new PeerConfigStore.Peer(rs.getString("peer"), rs.getString("config"), nullToEmpty(rs.getString("name"))),
+      "SELECT peer, config, name, COUNT(*) OVER () AS total FROM peer_config LEFT JOIN devices ON dev_id = peer " +
+      "WHERE CONTAINS_TEXT(peer, ?) OR CONTAINS_TEXT(IFNULL(name, ''), ?) ORDER BY peer LIMIT ?", search, search, limit);
   }
 
   @Override

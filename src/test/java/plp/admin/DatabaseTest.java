@@ -86,8 +86,9 @@ class DatabaseTest
   @Test
   void longTablesHavePages() throws Exception
   {
+    plp.update("INSERT INTO devices (id, dev_id, os, created_at, updated_at) VALUES (7, 'dev', 'win', '2026', '2026')");
     plp.update("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 120) " +
-      "INSERT INTO device_certs SELECT 'serial' || i, 'dev', 'win', '8883', '2026', '2036' FROM n");
+      "INSERT INTO device_certs SELECT 'serial' || i, 7, '8883', '2026', '2036' FROM n");
     String first = table("device_certs");
     assertContains(first, "Page 1 of 3, 120 rows", ">serial50<", "Next");
     assertContainsNot(first, ">serial51<", "Previous");
@@ -95,7 +96,7 @@ class DatabaseTest
     assertContains(last, ">serial120<", "Previous");
     assertContainsNot(last, "Next");
     assertEquals(200, plp.admin().get(Browser.address(Paths.DATABASE, Paths.PARAM_TABLE, "device_certs", Paths.PARAM_PAGE, "99999999")).status());
-    assertContains(plp.page(Paths.DATABASE, Paths.PARAM_TABLE, "device_certs", Paths.PARAM_COLUMN, "dev_id", Paths.PARAM_VALUE, "dev", Paths.PARAM_PAGE, "2"),
+    assertContains(plp.page(Paths.DATABASE, Paths.PARAM_TABLE, "device_certs", Paths.PARAM_COLUMN, "device_id", Paths.PARAM_VALUE, "7", Paths.PARAM_PAGE, "2"),
       "Page 2 of 3", ">serial51<");
   }
 

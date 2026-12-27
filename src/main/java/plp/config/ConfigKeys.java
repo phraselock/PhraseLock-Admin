@@ -61,6 +61,7 @@ public final class ConfigKeys
   public static final String AUTH_PASSWORD         = "auth.password";
   public static final String TLS_CLIENT_CERT       = "tls.client.cert";
   public static final String TLS_CLIENT_KEY        = "tls.client.key";
+  public static final String MQTT_CRL_FILE         = "mqtt.crl.file";
   public static final String BES_ID_XPUBL          = "bes.id.xpubl";
   public static final String BES_ID_YPUBL          = "bes.id.ypubl";
   public static final String BES_ID_DPRIV          = "bes.id.dpriv";

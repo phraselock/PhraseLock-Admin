@@ -21,6 +21,7 @@ import plp.support.Browser;
 import plp.support.PlpAdmin;
 import plp.support.PlpCore;
 import plp.support.TestCa;
+import plp.ui.ErrorCode;
 
 import java.io.ByteArrayInputStream;
 import java.io.StringWriter;
@@ -36,13 +37,16 @@ import java.security.cert.X509CRL;
 import java.security.cert.X509Certificate;
 import java.time.Duration;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static plp.support.Html.assertContains;
 import static plp.support.Html.assertContainsNot;
 import static plp.support.Html.list;
@@ -117,18 +121,145 @@ class CertificateTest
     X509Certificate cert = certificate(answer);
     cert.verify(caKeys.getPublic());
 
-    List<List<String>> stored = plp.sql("SELECT serial_hex, dev_id, os, port, substr(not_after, 1, 10) FROM device_certs");
+    List<List<String>> stored = plp.sql("SELECT serial_hex, dev_id, os, port, substr(not_after, 1, 10) FROM device_certs JOIN devices ON devices.id = device_id");
     assertEquals(1, stored.size());
     String serial = stored.get(0).get(0);
     assertEquals(cert.getSerialNumber(), new BigInteger(serial, 16));
     // the certificate itself is valid for longer than its CA
     assertEquals(List.of("<dev>-1", os, PORT, CA_END), stored.get(0).subList(1, 5));
 
-    String certs = list(plp.page(Paths.CERTIFICATE), "certificate-list");
-    assertContains(certs, "&lt;dev&gt;-1", label + " · Issued " + LocalDate.now(), serial.substring(0, 16), "Until " + CA_END);
-    assertEquals(1, rows(plp.page(Paths.CERTIFICATE, Paths.PARAM_SEARCH, serial.substring(5, 25).toUpperCase()), "certificate-list"));
-    assertContains(plp.page(Paths.CERTIFICATE, Paths.PARAM_SEARCH, "dev-2"), "Nothing found.");
+    assertContains(list(plp.page(Paths.DEVICE), "device-list"), "&lt;dev&gt;-1", label + " · 1 certificate<");
+    String page = plp.page(Paths.DEVICE, Paths.PARAM_SELECT, plp.value("SELECT id FROM devices"));
+    assertContains(page, "value=\"&lt;dev&gt;-1\"");
+    assertContains(list(page, "certificate-list"), "Issued " + LocalDate.now(), serial.substring(0, 16), "Until " + CA_END);
+    assertEquals(1, rows(plp.page(Paths.DEVICE, Paths.PARAM_SEARCH, serial.substring(5, 25).toUpperCase()), "device-list"));
+    assertContains(plp.page(Paths.DEVICE, Paths.PARAM_SEARCH, "dev-2"), "Nothing found.");
   }
+
+  /** A device that registers again gets another certificate and keeps its entry. */
+  @Test
+  void nameOfADeviceStays() throws Exception
+  {
+    certificate(request("clientcertios", "ios", "dev-1", "qrc"));
+    certificate(request("clientcertand", "android", "dev-2", "qrc"));
+    String id = plp.value("SELECT id FROM devices WHERE dev_id = 'dev-1'");
+    assertEquals(Paths.select(Paths.DEVICE, Integer.parseInt(id)), plp.admin().post(Paths.DEVICE_SAVE, "id", id, "name", " Anna's <iPhone> ").location());
+    certificate(request("clientcertios", "ios", "dev-1", "qrc"));
+    assertEquals(List.of(List.of("dev-1", "Anna's <iPhone>", "2"), List.of("dev-2", "NULL", "1")),
+      plp.sql("SELECT dev_id, IFNULL(name, 'NULL'), COUNT(*) FROM devices JOIN device_certs ON device_id = id GROUP BY id ORDER BY id"));
+
+    String list = list(plp.page(Paths.DEVICE), "device-list");
+    assertContains(list, "Anna&#x27;s &lt;iPhone&gt;", "iOS · 2 certificates", "dev-2");
+    assertTrue(list.indexOf("Anna") < list.indexOf("dev-2"), "devices with a name are first");
+    assertEquals(1, rows(plp.page(Paths.DEVICE, Paths.PARAM_SEARCH, "anna"), "device-list"));
+
+    plp.update("INSERT INTO peer_config VALUES ('dev-1', '{}'), ('dev-9', '{}')");
+    assertContains(list(plp.page(Paths.KEEPASS_DEVICE), "device-list"), "<b>Anna&#x27;s &lt;iPhone&gt;</b>", ">dev-1<", "<b>dev-9</b>");
+    assertEquals(1, rows(plp.page(Paths.KEEPASS_DEVICE, Paths.PARAM_SEARCH, "iphone"), "device-list"));
+
+    plp.admin().post(Paths.DEVICE_SAVE, "id", id, "name", " ");
+    assertEquals("dev-1", plp.value("SELECT dev_id FROM devices WHERE name IS NULL ORDER BY id"));
+    assertContains(plp.admin().post(Paths.DEVICE_SAVE, "id", "99", "name", "x").location(), ErrorCode.FAILED.code);
+  }
+
+  // ── Blocked devices ───────────────────────────────────────────────────────
+
+  private static final String CRL = "crl/mqtt.crl.pem";
+
+  /** Starts plp-admin again with mqtt.crl.file. */
+  private void startWithCrl() throws Exception
+  {
+    plp.stop();
+    Files.writeString(plp.file(ConfigKeys.MQTT_PROPERTIES), PlpAdmin.setting(ConfigKeys.MQTT_CRL_FILE, plp.file(CRL)));
+    plp.start(settings());
+  }
+
+  /** Serial numbers in the list; it is signed by the CA and ends with it. */
+  private List<BigInteger> blockedSerials() throws Exception
+  {
+    X509CRL crl;
+    try (var in = Files.newInputStream(plp.file(CRL))) { crl = (X509CRL) CertificateFactory.getInstance("X.509").generateCRL(in); }
+    crl.verify(caKeys.getPublic());
+    assertEquals(CA_END, LocalDate.ofInstant(crl.getNextUpdate().toInstant(), ZoneId.systemDefault()).toString());
+    return crl.getRevokedCertificates() == null ? List.of() : crl.getRevokedCertificates().stream().map(c -> c.getSerialNumber()).sorted().toList();
+  }
+
+  private String deviceId(String devId) throws Exception
+  {
+    return plp.value("SELECT id FROM devices WHERE dev_id = ?", devId);
+  }
+
+  @Test
+  void blockedDeviceGetsNoCertificateAndIsInTheList() throws Exception
+  {
+    startWithCrl();
+    assertEquals(List.of(), blockedSerials());
+
+    List<BigInteger> serials = Stream.of(certificate(request("clientcertios", "ios", "Dev-1", "qrc")), certificate(request("clientcertios", "ios", "Dev-1", "qrc")))
+      .map(X509Certificate::getSerialNumber).sorted().toList();
+    certificate(request("clientcertand", "android", "dev-2", "qrc"));
+    String id = deviceId("Dev-1");
+    assertContains(plp.page(Paths.DEVICE, Paths.PARAM_SELECT, id), "Allowed", "sudo systemctl restart mosquitto", Paths.DEVICE_BLOCK);
+
+    assertEquals(Paths.select(Paths.DEVICE, Integer.parseInt(id)), plp.admin().post(Paths.DEVICE_BLOCK, "id", id).location());
+    assertEquals(serials, blockedSerials());
+    for (String[] r : new String[][]{{"clientcertios", "ios", "Dev-1"}, {"clientcertand", "android", "DEV-1"}, {"clientcert", "win", "dev-1"}, {"clientcert", "apple", "Dev-1"}})
+      assertEquals("0", request(r[0], r[1], r[2], "qrc").getString("valid"));
+    assertEquals("1", request("clientcertand", "android", "dev-2", "qrc").getString("valid"));
+    assertEquals(4, plp.count("device_certs"));
+    assertContains(list(plp.page(Paths.DEVICE), "device-list"), "Blocked · iOS · 2 certificates", ">Android · 2 certificates");
+    assertContains(plp.page(Paths.DEVICE, Paths.PARAM_SELECT, id), Paths.DEVICE_UNBLOCK, "The device gets no new certificate");
+
+    // still blocked after a restart, and the list is there again if it was deleted
+    Files.delete(plp.file(CRL));
+    startWithCrl();
+    assertEquals(serials, blockedSerials());
+
+    plp.admin().post(Paths.DEVICE_UNBLOCK, "id", id);
+    assertEquals(List.of(), blockedSerials());
+    assertEquals("1", request("clientcertios", "ios", "Dev-1", "qrc").getString("valid"));
+    assertContains(plp.admin().post(Paths.DEVICE_UNBLOCK, "id", id).location(), ErrorCode.FAILED.code);
+    assertContains(plp.admin().post(Paths.DEVICE_BLOCK, "id", "99").location(), ErrorCode.FAILED.code);
+  }
+
+  /** Without the key the device is blocked at once, the list follows when the key is entered. */
+  @Test
+  void listIsWrittenWhenTheKeyIsEntered() throws Exception
+  {
+    BigInteger serial = certificate(request("clientcertios", "ios", "dev-1", "qrc")).getSerialNumber();
+    startWithCrl();
+    Files.delete(plp.file("service/ca.mqtt_8883.key"));
+    assertContains(plp.admin().post(Paths.DEVICE_BLOCK, "id", deviceId("dev-1")).location(), "error=" + ErrorCode.DEVICE_CRL_FAILED.code);
+    assertContains(plp.log(), "Revocation list not written");
+    assertEquals(List.of(), blockedSerials(), "the earlier list stays");
+    assertEquals(1, plp.sql("SELECT 1 FROM devices WHERE blocked_at IS NOT NULL").size());
+
+    assertEquals(Paths.AUTHORITY, enter(MQTT, pem(caKeys, "pkcs8", "geheim"), "geheim"));
+    assertEquals(List.of(serial), blockedSerials());
+  }
+
+  /** A list signed with the wrong key would lock out all devices. */
+  @Test
+  void listIsNotSignedWithAWrongKey() throws Exception
+  {
+    certificate(request("clientcertios", "ios", "dev-1", "qrc"));
+    startWithCrl();
+    TestCa.write(plp.file("service/ca.mqtt_8883.key"), new JcaPKCS8Generator(TestCa.ecKeys().getPrivate(), null));
+    assertContains(plp.admin().post(Paths.DEVICE_BLOCK, "id", deviceId("dev-1")).location(), ErrorCode.DEVICE_CRL_FAILED.code);
+    assertEquals(List.of(), blockedSerials());
+  }
+
+  @Test
+  void deviceIsBlockedWithoutAList() throws Exception
+  {
+    certificate(request("clientcertios", "ios", "dev-1", "qrc"));
+    String id = deviceId("dev-1");
+    assertEquals(Paths.select(Paths.DEVICE, Integer.parseInt(id)), plp.admin().post(Paths.DEVICE_BLOCK, "id", id).location());
+    assertContains(plp.page(Paths.DEVICE, Paths.PARAM_SELECT, id), "still accepts the existing certificates: mqtt.crl.file is not set in mqtt.properties");
+    assertEquals("0", request("clientcertios", "ios", "dev-1", "qrc").getString("valid"));
+  }
+
+  // ── Requests that are refused, end of the certificates ────────────────────
 
   @Test
   void refusedRequestIsNotInTheList() throws Exception
@@ -141,10 +272,10 @@ class CertificateTest
   @Test
   void endOfACertificateIsMarked() throws Exception
   {
+    plp.update("INSERT INTO devices (id, dev_id, os, created_at, updated_at) VALUES (1, 'dev', 'ios', '2026', '2026')");
     for (int days : new int[]{-1, 0, 1, 89, 90})
-      plp.update("INSERT INTO device_certs VALUES (?, ?, 'ios', '8883', '2026-01-01 10:00:00', datetime('now', 'localtime', ?, '+1 minute'))",
-        "abcd" + days, "dev" + days, days + " days");
-    String certs = list(plp.page(Paths.CERTIFICATE), "certificate-list");
+      plp.update("INSERT INTO device_certs VALUES (?, 1, '8883', '2026-01-01 10:00:00', datetime('now', 'localtime', ?, '+1 minute'))", "abcd" + days, days + " days");
+    String certs = list(plp.page(Paths.DEVICE, Paths.PARAM_SELECT, "1"), "certificate-list");
     assertContains(certs, "state bad\">Expired ", "state\">Expires within a day<", "state\">Expires in 1 day<", "state\">Expires in 89 days<",
       "state ok\">Until ");
   }

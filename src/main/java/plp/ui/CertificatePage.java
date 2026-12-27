@@ -4,8 +4,6 @@ import j2html.tags.DomContent;
 import plp.config.Paths;
 import plp.crypto.CertificateFile;
 import plp.lib.DeviceCertStore;
-import plp.lib.DeviceOs;
-import plp.lib.Found;
 
 import java.security.cert.X509Certificate;
 import java.time.LocalDateTime;
@@ -17,11 +15,9 @@ import java.util.List;
 import static j2html.TagCreator.*;
 import static plp.ui.Text.*;
 
-/** Which devices have a certificate, the one of plp-admin, and new client certificates for the API. */
+/** The certificate of plp-admin, and new client certificates for the API. Those of the devices: DevicePage. */
 public class CertificatePage
 {
-  private static final String LIST = "certificate-list";
-
   /** From this many days before the end on, a certificate is marked. */
   private static final int EXPIRES_SOON_DAYS = 90;
 
@@ -33,7 +29,7 @@ public class CertificatePage
   private static final DateTimeFormatter ISSUED   = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
   /** own: null if the broker is used without TLS. */
-  public static String render(Visitor visitor, List<CertificateFile> authorities, CertificateFile own, Found<DeviceCertStore.Cert> certs, String search, ErrorCode error)
+  public static String render(Visitor visitor, List<CertificateFile> authorities, CertificateFile own, ErrorCode error)
   {
     return Page.render(visitor, CERTIFICATES.of(), Paths.CERTIFICATE,
       text(CERTIFICATES_EXPLAIN.of()), null,
@@ -46,13 +42,7 @@ public class CertificatePage
         own == null ? p(CERTIFICATE_OWN_UNUSED.of()).withClass("empty")
           : own.error() != null ? errorRow(own)
           : row("certificate", nameOf(own.certificates().get(0)), own.purpose().task.of() + " · " + issuer(own.certificates().get(0)),
-              endOf(own.certificates().get(0)))),
-
-      Page.groupTitle(CERTIFICATES_ISSUED.of()),
-      p(CERTIFICATES_ISSUED_EXPLAIN.of()).withClass("explain"),
-      Page.searchField(Paths.CERTIFICATE, Paths.PARAM_SEARCH, search, CERTIFICATES_SEARCH.of(), LIST),
-      div().withClass("group").with(
-        Page.results(LIST, certs, search, text(CERTIFICATES_NONE.of()), CertificatePage::deviceRow))
+              endOf(own.certificates().get(0))))
     );
   }
 
@@ -83,13 +73,13 @@ public class CertificatePage
     );
   }
 
-  private static DomContent deviceRow(DeviceCertStore.Cert c)
+  /** For the page of a device. */
+  static DomContent deviceRow(DeviceCertStore.Cert c, boolean blocked)
   {
-    DeviceOs os = DeviceOs.of(c.os());
-    return row(os == null || os.phone ? "device-mobile" : "laptop", c.devId(),
-      (os == null ? c.os() : os.label) + " · " + ISSUED_AT.of(LocalDateTime.parse(c.issuedAt(), DATABASE).format(ISSUED))
-        + " · " + SERIAL.of(c.serialHex().substring(0, Math.min(SERIAL_SHOWN, c.serialHex().length()))),
-      LocalDateTime.parse(c.notAfter(), DATABASE));
+    String title  = ISSUED_AT.of(LocalDateTime.parse(c.issuedAt(), DATABASE).format(ISSUED));
+    String serial = SERIAL.of(c.serialHex().substring(0, Math.min(SERIAL_SHOWN, c.serialHex().length())));
+    return blocked ? div().withClass("row off").with(Page.rowStart("prohibit", title, span(serial))).with(Page.state(false, DEVICE_BLOCKED.of()))
+      : row("certificate", title, serial, LocalDateTime.parse(c.notAfter(), DATABASE));
   }
 
   static DomContent errorRow(CertificateFile file)

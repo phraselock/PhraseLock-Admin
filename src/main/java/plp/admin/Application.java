@@ -13,6 +13,7 @@ import plp.handler.AuthorityHandler;
 import plp.handler.CertificateHandler;
 import plp.handler.ConfigHandler;
 import plp.handler.DatabaseHandler;
+import plp.handler.DeviceHandler;
 import plp.handler.FidoHandler;
 import plp.handler.KeePassHandler;
 import plp.handler.KeyEncryptionHandler;
@@ -105,6 +106,7 @@ public class Application
       new FidoHandler().registerRoutes(config);
       new AuthorityHandler().registerRoutes(config);
       new CertificateHandler().registerRoutes(config);
+      new DeviceHandler().registerRoutes(config);
       new KeyEncryptionHandler().registerRoutes(config);
       new DatabaseHandler().registerRoutes(config);
       new ConfigHandler().registerRoutes(config);
@@ -112,6 +114,9 @@ public class Application
       // ── FIDO2 login ───────────────────────────────────────────────────────
       if (AppConfig.isWebAuthnEnabled()) new WebAuthnHandler().registerRoutes(config);
     });
+
+    // creates the list if it does not exist yet: Mosquitto does not start without it
+    DeviceHandler.updateCrl();
 
     web.start(AppConfig.port());
     Log.i("[Application] Started on port " + AppConfig.port());

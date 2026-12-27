@@ -9,7 +9,6 @@ import plp.config.Paths;
 import plp.crypto.CaKeyStore;
 import plp.crypto.CertificateFile;
 import plp.crypto.ClientCert;
-import plp.lib.DeviceCertStore;
 import plp.ui.CertificatePage;
 import plp.ui.ErrorCode;
 import plp.ui.Page;
@@ -26,11 +25,10 @@ public class CertificateHandler
     config.routes.get(Paths.CERTIFICATE, ctx ->
     {
       ctx.contentType(Page.CONTENT_TYPE);
-      String     search = UserHandler.searchParam(ctx, Paths.PARAM_SEARCH);
-      Properties mqtt   = MqttService.loadConfig();
-      boolean    tls    = mqtt.getProperty(ConfigKeys.BROKER_URL, "").trim().startsWith(MqttService.TLS_SCHEME);
+      Properties mqtt = MqttService.loadConfig();
+      boolean    tls  = mqtt.getProperty(ConfigKeys.BROKER_URL, "").trim().startsWith(MqttService.TLS_SCHEME);
       ctx.result(CertificatePage.render(LoginHandler.visitor(ctx), CertificateFile.authorities(), tls ? CertificateFile.own(mqtt) : null,
-        DeviceCertStore.getInstance().search(search), search, ErrorCode.of(ctx.queryParam(Paths.PARAM_ERROR))));
+        ErrorCode.of(ctx.queryParam(Paths.PARAM_ERROR))));
     });
 
     // Nothing is stored: a lost .p12 is replaced by a new one

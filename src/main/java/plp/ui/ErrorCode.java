@@ -24,6 +24,7 @@ public enum ErrorCode
   P12_FAILED("p12", Text.ERROR_P12_FAILED),
   CERT_FAILED("cert", Text.ERROR_CERT_FAILED),
   CRL_FAILED("crl", Text.ERROR_CRL_FAILED),
+  DEVICE_CRL_FAILED("device-crl", Text.ERROR_DEVICE_CRL_FAILED),
   ASSIGNED("assigned", Text.ERROR_ASSIGNED),
   /** UserPage shows the entries that are in the way instead of this text. */
   IN_USE("in-use", Text.ERROR_FAILED),

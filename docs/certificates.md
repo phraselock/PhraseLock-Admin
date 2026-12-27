@@ -84,6 +84,7 @@ The scripts of the areas 2 to 4 belong to [PhraseLock-Bridge](https://github.com
 | 5 | **root key** | not on the server, keep it offline | `ca-create-intermediate.sh` |
 | 5 | intermediate certificate and **key** | `ADMIN/certs/CA/smartcard/` (`ca.cert`, `ca.key`, `ca.chain`) | plp-admin |
 | 5 | card certificates and **their keys** | `phraselock.db`, table `smartcard_certs`, encrypted if a password is set on the page **SmartCard Key Encryption** | plp-admin |
+| 3 | revocation list | `mqtt.crl.file` | Mosquitto (`crlfile`) |
 | 5 | revocation list | `card.crl.file` and the same name with `.pem` | domain controller, Windows |
 
 The CA folder of area 4, and those of the areas 2 and 3 on servers installed with v0.3.0 or earlier, also hold the CA key a second
@@ -96,7 +97,8 @@ time as `ca.*.pkcs8.key`. Nothing reads this copy. `mqtt_8883.pkcs8.key` is some
 2. plp-admin asks plp-core whether the pairing data of the device is valid (`pl.core.jwt`). If not, there is no certificate.
 3. plp-admin signs with the MQTT intermediate. Windows and Android send a public key and get the certificate, their private key never leaves the
    device. For iOS and Mac plp-admin creates the key pair and sends it as PKCS#12 with a random password; it does not keep a copy.
-4. plp-admin writes serial number, device ID, system and end date to its database (table `device_certs`), without any key.
+4. plp-admin writes device ID and system (table `devices`) and serial number and end date (table `device_certs`) to its database, without any
+   key. A device that registers again keeps its entry and gets one more certificate.
 5. The device uses the certificate for Mosquitto. The broker also asks for user name and password.
    plp-admin itself does not check the certificate of the broker (`ACCEPT_ALL_CERTS` in `MqttService`).
 
@@ -219,12 +221,41 @@ that the area needs a new CA (`make_ca.sh`).
 | 1 | certbot (`certbot revoke`) |
 | 2 | not possible for a single certificate, only with a new intermediate key |
 | 4 | not possible for a single certificate, only with a new CA |
-| 3 | not possible for a single device, only with a new intermediate key |
+| 3 | **Block** on the page **Devices**, see [below](#blocking-a-device) |
 | 5 | **Revoke** in the admin UI, plp-admin writes the revocation list |
 
-Then all devices of this area need new certificates, see [Renewing](#renewing). When moving to a new CA for another reason, Mosquitto
+With a new intermediate key all devices of the area need new certificates, see [Renewing](#renewing). When moving to a new CA for another reason, Mosquitto
 can trust the old and the new one at the same time (one link per CA in `client-ca.8883.d`), so the devices can move one after the
 other.
+
+### Blocking a device
+
+**Block** on the page **Devices** has two effects:
+
+1. At once: plp-admin gives the device no new certificate, not even a SmartCard. The device is recognized by its ID.
+2. After a restart of Mosquitto: the broker refuses all certificates of the device. plp-admin writes their serial numbers to the revocation
+   list, signed by the MQTT intermediate. **Unblock** takes them out again.
+
+Mosquitto reads the list only when it starts, and a device that is connected stays connected until then. Therefore after each change:
+
+```sh
+sudo systemctl restart mosquitto
+```
+
+Set up the list once, in this order:
+
+1. The certificate of plp-admin itself has to be signed by the intermediate. On servers where the intermediate was added later, it is still
+   signed by the root, and **Mosquitto refuses every certificate that the root has signed directly** as soon as it uses the list. The page
+   **Certificates** shows the issuer. New certificate: `cd PKI/clients-mqtt && ./make_client.sh 8883`, then restart plp-admin. A phone or PC
+   whose certificate is still from the root has to be registered again.
+2. `ADMIN/mqtt.properties`: `mqtt.crl.file=/opt/phraselock/admin/certs/mqtt.crl.pem`, then restart plp-admin. It creates the list, at
+   first an empty one.
+3. Mosquitto, in the file with `listener 8883`: `crlfile /opt/phraselock/admin/certs/mqtt.crl.pem`, then restart Mosquitto. It does not
+   start if the file is missing.
+
+plp-admin needs the private key of the MQTT intermediate to write the list. If it is not on the server and not entered, the device gets no
+new certificate, but the list stays as it was until the key is entered. The list is valid as long as the intermediate: Mosquitto refuses
+**all** devices with an expired one. plp-admin writes it again at every start, so restart both after renewing the intermediate.
 
 ## The pages in plp-admin
 
@@ -236,9 +267,14 @@ other.
 **Certificates** (`/admin/certificate`):
 
 - a form for a new `.p12`,
-- the certificate plp-admin uses for the broker,
-- the certificates issued to devices, with a search for device ID and serial number. Certificates issued by plp-admin 1.0.6 and
-  earlier are not in the list. The end date is the one of the CA if the CA ends first.
+- the certificate plp-admin uses for the broker.
+
+**Devices** (`/admin/device`):
+
+- the phones and PCs, with a search for name, device ID and serial number. Each device can get a name and can be blocked, see
+  [Revoking](#revoking).
+- the certificates issued to a device. Certificates issued by plp-admin 1.0.6 and earlier are not in the list. The end date is the one of
+  the CA if the CA ends first.
 
 The last 90 days before the end are marked, for an intermediate of the areas 2 and 3 with the command that renews it.
 Not shown: the server certificate (area 1) and the proxy (area 4).
@@ -286,7 +322,7 @@ The page **Database** shows all tables and how they belong together.
 | broker configuration and passwords | `/etc/mosquitto` | the broker |
 | `pl.core.jwt`, `pl.core.url` and the public key next to them | `ADMIN/application.properties` | checking the pairing |
 | tables `smartcard_users`, `smartcard_certs` | `phraselock.db` | the revocation list; delivering a card to another phone |
-| table `device_certs` | `phraselock.db` | only the list of the issued certificates |
+| tables `devices`, `device_certs` | `phraselock.db` | the list of the devices, which of them are blocked, and the issued certificates |
 
 If the name of the server or the port changes, the phones and PCs have to be set up again.
 

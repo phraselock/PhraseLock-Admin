@@ -68,8 +68,8 @@ Run it again to update: existing settings are offered as defaults, the admin tok
 All certificates of an installation, who signs and checks them and how long they are valid:
 [docs/certificates.md](docs/certificates.md). The page **Certificate Authorities**
 (`/admin/authority`) shows the CAs and whether their private keys are available; a key that is not on the server can be entered there.
-The page **Certificates** (`/admin/certificate`) shows the certificates issued to phones and PCs and creates new client certificates
-(`.p12`) for PC, Mac and browser.
+The page **Devices** (`/admin/device`) shows the phones and PCs with their certificates, each can get a name and can be blocked. The page **Certificates**
+(`/admin/certificate`) creates new client certificates (`.p12`) for PC, Mac and browser.
 
 - **Replaces plp-backend and plp-custom.** They must not run at the same time (plp-custom uses the same port). If the
   installer finds them running or enabled it offers to stop and disable them (`systemctl stop` / `disable`).

@@ -16,8 +16,8 @@ public class PeerConfigStore
     return instance;
   }
 
-  /** peer: device GUID. config: JSON with its public key. */
-  public record Peer(String peer, String config) {}
+  /** peer: device GUID. config: JSON with its public key. name: of the device in DeviceStore, empty if there is none. */
+  public record Peer(String peer, String config, String name) {}
 
   private PeerConfigStore() {}
 

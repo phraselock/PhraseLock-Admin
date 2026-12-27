@@ -11,6 +11,7 @@ import plp.config.Paths;
 import plp.crypto.IClientCertIssuer;
 import plp.crypto.SmartCardCert;
 import plp.lib.DeviceCertStore;
+import plp.lib.DeviceStore;
 import plp.lib.SmartCardCertStore;
 import plp.lib.SmartCardConfig;
 import plp.lib.SmartCardTokenStore;
@@ -91,6 +92,12 @@ public class PLPHandler
 
   private boolean verifyPairingData(String devID, String qrc)
   {
+    if (DeviceStore.getInstance().isBlocked(devID))
+    {
+      Log.i("verifyPairingData: the device is blocked");
+      return false;
+    }
+
     try {
       String coreHost = AppConfig.plCoreUrl();
       String coreJwt = AppConfig.plCoreJwt();

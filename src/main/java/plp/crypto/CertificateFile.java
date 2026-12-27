@@ -84,6 +84,12 @@ public record CertificateFile(Purpose purpose, List<X509Certificate> certificate
     return result;
   }
 
+  /** The broker ports that have a CA, each once; ca.directory can still contain the older single CA of a port. */
+  static List<String> mqttPorts()
+  {
+    return authorities().stream().filter(f -> f.purpose == Purpose.MQTT && f.error == null).map(CertificateFile::port).distinct().toList();
+  }
+
   /** The CA with this id(), null if there is none that can be read. */
   public static CertificateFile find(String id)
   {
@@ -159,6 +165,12 @@ public record CertificateFile(Purpose purpose, List<X509Certificate> certificate
     return name(file);
   }
 
+  /** Of an MQTT CA. */
+  private String port()
+  {
+    return name().substring(CaKeyStore.MQTT_NAME.length());
+  }
+
   private static String name(Path file)
   {
     String name = file.getFileName().toString();
@@ -187,7 +199,7 @@ public record CertificateFile(Purpose purpose, List<X509Certificate> certificate
   private String renewCommand(Path area)
   {
     if (area == null || !Files.isRegularFile(area.resolve(RENEW_SCRIPT))) return null;
-    String port = purpose == Purpose.MQTT ? name().substring(name().lastIndexOf('_') + 1) + " " : "";
+    String port = purpose == Purpose.MQTT ? port() + " " : "";
     return "cd " + area + " && ./" + RENEW_SCRIPT + " " + port + "<root key file>";
   }
 

@@ -23,6 +23,7 @@ public class Nav
         item(Paths.SMARTCARD, "identification-card", SMARTCARDS.of(),    currentPath),
         item(Paths.KEEPASS,   "vault",               KEEPASS_USERS.of(), currentPath),
         item(Paths.FIDO,           "key",                 FIDO_KEYS.of(),     currentPath),
+        item(Paths.DEVICE,         "device-mobile",       DEVICES.of(),       currentPath),
         item(Paths.AUTHORITY,      "seal-check",          AUTHORITIES.of(), currentPath),
         item(Paths.CERTIFICATE,    "certificate",         CERTIFICATES.of(),  currentPath)
       ),

@@ -27,6 +27,8 @@ public class ConfigPage
               OVERVIEW_KEEPASS_USERS.of()),
             Page.linkRow(Paths.FIDO, "key", FIDO_KEYS.of(),
               OVERVIEW_FIDO_KEYS.of()),
+            Page.linkRow(Paths.DEVICE, "device-mobile", DEVICES.of(),
+              OVERVIEW_DEVICES.of()),
             Page.linkRow(Paths.AUTHORITY, "seal-check", AUTHORITIES.of(),
               OVERVIEW_AUTHORITIES.of()),
             Page.linkRow(Paths.CERTIFICATE, "certificate", CERTIFICATES.of(),

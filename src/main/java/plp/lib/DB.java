@@ -10,7 +10,7 @@ import java.util.List;
  * <p>
  * To connect another database, write a class with the same methods (for example DBPostgres) and add it to DBFactory;
  * nothing else in the program has to change. The program reaches the data through UserStore, SmartCardUserStore,
- * SmartCardCertStore, DeviceCertStore, KeePassUserStore, PeerConfigStore, PendingUserDao, CredentialDao,
+ * SmartCardCertStore, DeviceStore, DeviceCertStore, KeePassUserStore, PeerConfigStore, PendingUserDao, CredentialDao,
  * DatabaseStore and AdminSessionDao, which call the methods here.
  * <p>
  * Every implementation has to guarantee: a person, a SmartCard and a FIDO user cannot be deleted while something refers
@@ -93,12 +93,27 @@ public interface DB
   /** Afterwards the files of the database contain nothing that has been deleted or replaced. */
   void removeDeletedData() throws SQLException;
 
-  // ── Certificates of the phones and PCs for the MQTT broker (DeviceCertStore) ──
+  // ── Phones and PCs with their certificates for the MQTT broker (DeviceStore, DeviceCertStore) ──
 
+  /** Those with a name first, then the newest first; the search covers name, device ID and serial numbers. */
+  Found<DeviceStore.Device> searchDevices(String search, int limit) throws SQLException;
+  DeviceStore.Device findDevice(int id) throws SQLException;
+  boolean renameDevice(int id, String name) throws SQLException;
+
+  /** False if there is no such device or nothing changes. */
+  boolean setDeviceBlocked(int id, boolean blocked) throws SQLException;
+
+  /** Upper and lower case in the device ID make no difference. */
+  boolean isDeviceBlocked(String devId) throws SQLException;
+
+  /** The certificates of the blocked devices that the CA of this broker port has signed. */
+  List<DeviceCertStore.Revoked> revokedDeviceCerts(String port) throws SQLException;
+
+  /** Creates the device if the device ID is not known yet. */
   void addDeviceCert(String serialHex, String devId, String os, String port, Date notAfter) throws SQLException;
 
-  /** The newest first; the search covers device ID and serial number. */
-  Found<DeviceCertStore.Cert> searchDeviceCerts(String search, int limit) throws SQLException;
+  /** The newest first. */
+  List<DeviceCertStore.Cert> deviceCerts(int deviceId) throws SQLException;
 
   // ── KeePass users (KeePassUserStore) ──────────────────────────────────────
 
@@ -118,7 +133,7 @@ public interface DB
   void writePeerConfig(String peer, String config) throws SQLException;
   String readPeerConfig(String peer) throws SQLException;
 
-  /** Sorted by peer. */
+  /** Sorted by peer; the search covers device ID and name of the device. */
   Found<PeerConfigStore.Peer> searchPeerConfigs(String search, int limit) throws SQLException;
   void deletePeerConfig(String peer) throws SQLException;
 

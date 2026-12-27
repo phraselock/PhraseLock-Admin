@@ -1,4 +1,4 @@
--- Tables of plp-admin for SQLite (DBSqlite), version 8.
+-- Tables of plp-admin for SQLite (DBSqlite), version 10.
 -- A new database is created from this file. If something changes here, raise CURRENT_DB_VERSION in DBSqlite and add the
 -- step from the previous version to DBSqlite.migrate(), so that existing databases get the same change.
 -- Statements are separated by a line that contains only a semicolon.
@@ -60,16 +60,29 @@ CREATE TABLE key_encryption (
   changed_at  TEXT NOT NULL
 )
 ;
--- Certificates issued to phones and PCs for the MQTT broker, without private keys. os: win, apple, ios, android.
+-- The phones and PCs that have a certificate. dev_id: sent by the device. name: given by the administrator, or empty.
+-- os: win, apple, ios, android. blocked_at: since when the device is blocked, empty if it is not.
+CREATE TABLE devices (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  dev_id     TEXT NOT NULL UNIQUE,
+  name       TEXT,
+  os         TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  blocked_at TEXT
+)
+;
+-- Certificates of the devices for the MQTT broker, without private keys. Each registration of a device adds one.
 -- port: the CA of this broker port has signed. not_after: end of the certificate, at the latest the end of the CA.
 CREATE TABLE device_certs (
   serial_hex TEXT PRIMARY KEY,
-  dev_id     TEXT NOT NULL,
-  os         TEXT NOT NULL,
+  device_id  INTEGER NOT NULL REFERENCES devices (id) ON DELETE RESTRICT,
   port       TEXT NOT NULL,
   issued_at  TEXT NOT NULL,
   not_after  TEXT NOT NULL
 )
+;
+CREATE INDEX device_certs_idx01 ON device_certs (device_id)
 ;
 -- KeePass users
 CREATE TABLE keepass_users (

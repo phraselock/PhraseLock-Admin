@@ -177,6 +177,7 @@ E_MQTT_USER="${PLP_ADMIN_MQTT_USER:-plpadmin}"
 E_MQTT_PASS="${PLP_ADMIN_MQTT_PASS:-}"
 E_MQTT_KEY="${INSTALL_DIR}/certs/mqtt_8883.pkcs8.key"
 E_MQTT_CERT="${INSTALL_DIR}/certs/mqtt_8883.crt"
+E_MQTT_CRL=""
 
 E_KP_FILE="${INSTALL_DIR}/keepass-phraselock.kdbx"
 E_KP_PASS=""
@@ -207,6 +208,7 @@ if [[ -f "$MQTT_PROPS" ]]; then
   E_MQTT_PASS=$(_get auth.password "$MQTT_PROPS" "")
   E_MQTT_KEY=$(_get tls.client.key "$MQTT_PROPS" "$E_MQTT_KEY")
   E_MQTT_CERT=$(_get tls.client.cert "$MQTT_PROPS" "$E_MQTT_CERT")
+  E_MQTT_CRL=$(_get mqtt.crl.file "$MQTT_PROPS" "$E_MQTT_CRL")
 fi
 
 if [[ -f "$KEEPASS_PROPS" ]]; then
@@ -573,6 +575,10 @@ bes.id.ypubl=${EXISTING_YPUBL}
 # mTLS client certificate (issued by PhraseLock-Bridge PKI).
 tls.client.key=${MQTT_KEY}
 tls.client.cert=${MQTT_CERT}
+
+# Revocation list with the certificates of the blocked devices, for the MQTT broker (crlfile of Mosquitto). plp-admin writes
+# it, Mosquitto must be able to read it and reads it only when it starts. Empty: no list, a blocked device only gets no new certificate.
+mqtt.crl.file=${E_MQTT_CRL}
 EOF
 
 # ---------------------------------------------------------------------------
