@@ -97,7 +97,7 @@ public class ClientCert implements IClientCertIssuer
     );
 
     String certB64 = Base64.getEncoder().encodeToString(toPem(cert).getBytes(StandardCharsets.US_ASCII));
-    return new CertResult(serialHex, certB64);
+    return new CertResult(serialHex, certB64, endOf(cert, ca));
   }
 
   /**
@@ -106,7 +106,7 @@ public class ClientCert implements IClientCertIssuer
    * client_extension_C.cnf / client_extension_D.cnf.
    */
   @Override
-  public String issuePkcs12(String password, String port, String defaultMode) throws Exception
+  public Pkcs12Result issuePkcs12(String password, String port, String defaultMode) throws Exception
   {
     String cn = defaultMode.equals("0") ? CN_C : CN_D;
     String ekuOid = defaultMode.equals("0") ? EKU_OID_C : EKU_OID_D;
@@ -119,7 +119,7 @@ public class ClientCert implements IClientCertIssuer
    * instead of EKU_OID_D, extensions per client_extension_MD.cnf (ios).
    */
   @Override
-  public String issuePkcs12WithEku(String password, String port, String defaultMode, String ekuOid) throws Exception
+  public Pkcs12Result issuePkcs12WithEku(String password, String port, String defaultMode, String ekuOid) throws Exception
   {
     if (defaultMode.equals("0"))
     {
@@ -128,7 +128,7 @@ public class ClientCert implements IClientCertIssuer
     return issuePkcs12Internal(password, port, CN_D, List.of(ekuOid));
   }
 
-  private String issuePkcs12Internal(String password, String port, String cn, List<String> ekuOids) throws Exception
+  private Pkcs12Result issuePkcs12Internal(String password, String port, String cn, List<String> ekuOids) throws Exception
   {
     CaKeyStore ca = CaKeyStore.loadForPort(caDirectory, port);
 
@@ -146,7 +146,15 @@ public class ClientCert implements IClientCertIssuer
 
     ByteArrayOutputStream out = new ByteArrayOutputStream();
     pkcs12.store(out, password.toCharArray());
-    return HexFormat.of().formatHex(out.toByteArray());
+    return new Pkcs12Result(serialHex, HexFormat.of().formatHex(out.toByteArray()), endOf(cert, ca));
+  }
+
+  /** A certificate is accepted only as long as its CA is valid too. */
+  private static Date endOf(X509Certificate cert, CaKeyStore ca)
+  {
+    Date end = cert.getNotAfter();
+    Date caEnd = ca.certificate().getNotAfter();
+    return end.before(caEnd) ? end : caEnd;
   }
 
   /**

@@ -421,9 +421,9 @@ ln -sf "$JAR_NAME" "$INSTALL_DIR/plp-admin.jar"
 # ---------------------------------------------------------------------------
 # certs/ directory. Symlinks to the PhraseLock-Bridge PKI (clients-mqtt):
 #  - the MQTT client certificate this service uses towards the broker (mTLS)
-#  - certs/CA/service: the CA keys plp-admin needs to issue certificates at
-#    runtime (ca.directory). Symlinked, not copied, so plp-admin always sees
-#    what is actually under pki-scripts.
+#  - certs/CA/service: the MQTT CA, with which plp-admin issues certificates at
+#    runtime, and the certificate of the API CA (ca.directory). Symlinked,
+#    not copied, so plp-admin always sees what is actually under pki-scripts.
 # If the PKI does not exist yet, the symlinks stay dangling and a warning
 # is shown.
 # ---------------------------------------------------------------------------
@@ -447,10 +447,18 @@ if [[ -f "${PKI_MQTT_CA_DIR}/ca.mqtt_8883.pem" ]]; then
     CERT_STATUS="MQTT client certificate already exists — preserved."
   fi
 
-  # CA keys: group-readable by the service user, symlinked into certs/CA/service.
+  # MQTT CA: key group-readable by the service user, symlinked into certs/CA/service.
+  # API CA: only the certificate, for the page Certificates. Earlier versions also gave
+  # its private key to the service user, which never needed it: taken back here.
   CA_FILES=("${PKI_MQTT_CA_DIR}/ca.mqtt_8883.key" "${PKI_MQTT_CA_DIR}/ca.mqtt_8883.pem")
-  for F in "${PKI_API_CA_DIR}"/ca.*.key; do
+  for F in "${PKI_API_CA_DIR}"/ca.*.pem; do
     [[ -e "$F" ]] && CA_FILES+=("$F") || true
+  done
+  for F in "${PKI_API_CA_DIR}"/ca.*.key; do
+    [[ -e "$F" ]] || continue
+    rm -f "${CA_SERVICE_DIR}/$(basename "$F")"
+    chown root:root "$F"
+    chmod 600 "$F"
   done
   for F in "${CA_FILES[@]}"; do
     [[ -e "$F" ]] || continue
@@ -460,7 +468,7 @@ if [[ -f "${PKI_MQTT_CA_DIR}/ca.mqtt_8883.pem" ]]; then
     fi
     ln -sf "$F" "${CA_SERVICE_DIR}/"
   done
-  CA_STATUS="CA keys linked into ${CA_SERVICE_DIR}."
+  CA_STATUS="CA files linked into ${CA_SERVICE_DIR}."
 else
   CERT_STATUS="WARNING: PhraseLock-Bridge MQTT CA not found under ${PKI_BASE}.
   Run pki-scripts/clients-mqtt/make_ca.sh and make_client.sh 8883 first,

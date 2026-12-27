@@ -14,6 +14,7 @@ public final class Paths
   public static final String SMARTCARD          = ADMIN + "/smartcard-user";
   public static final String KEEPASS            = ADMIN + "/keepass-user";
   public static final String FIDO               = ADMIN + "/fido";
+  public static final String CERTIFICATE        = ADMIN + "/certificate";
   public static final String KEEPASS_DEVICE     = ADMIN + "/keepass-device";
   public static final String APPLICATION_CONFIG = ADMIN + "/appconfig";
   public static final String MQTT_CONFIG        = ADMIN + "/mqttconfig";

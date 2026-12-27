@@ -61,9 +61,13 @@ Run it again to update: existing settings are offered as defaults, the admin tok
 | Service | `plp-admin` (user `phraselock`), log `/var/log/plp-admin.log` |
 | nginx | `/etc/nginx/phraselock.d/plp-admin.conf` (`/admin/` to the plp-admin port, client certificate required) |
 | nginx, FIDO2 login | `/etc/nginx/phraselock.d/plp-webauthn.conf` (`/webauthn/`, public) |
-| CA keys for issuing client certificates | symlinks in `certs/CA/service` to `/opt/phraselock/pki-scripts` (PhraseLock-Bridge) |
+| MQTT CA for issuing client certificates, certificate of the API CA | symlinks in `certs/CA/service` to `/opt/phraselock/pki-scripts` (PhraseLock-Bridge) |
 | Summary of the installation | `/opt/phraselock/admin/admin-setup.txt` (root only) |
 | Public keys of the phones (KeePass sync) | the database; listed and deleted under `/admin/keepass-device` |
+
+All certificates of an installation, who signs and checks them and how long they are valid:
+[docs/certificates.md](docs/certificates.md). The page **Certificates** (`/admin/certificate`) shows the CAs, the own
+certificate for the broker and the certificates issued to phones and PCs, with their end dates.
 
 - **Replaces plp-backend and plp-custom.** They must not run at the same time (plp-custom uses the same port). If the
   installer finds them running or enabled it offers to stop and disable them (`systemctl stop` / `disable`).
@@ -97,7 +101,7 @@ To go back, delete or rename the newer JAR and run it again, or set the link you
 ## Database
 
 All data is in one SQLite database, `phraselock.db` next to the JAR: users, SmartCards with certificates and private
-keys, KeePass users, public keys of the phones, FIDO keys and sessions. **It contains private keys**, only the service
+keys, the list of the device certificates (without keys), KeePass users, public keys of the phones, FIDO keys and sessions. **It contains private keys**, only the service
 user may read it (the file is created with mode 600).
 
 - `db.file` in `application.properties` is the absolute path of the database; the installer enters it. Empty means
@@ -124,8 +128,8 @@ user may read it (the file is created with mode 600).
 | `plp/lib/DBFactory.java` | Selects the implementation (`db.type`) |
 | `plp/lib/DBImport.java` | Takes over the databases of earlier versions |
 
-`UserStore`, `SmartCardUserStore`, `SmartCardCertStore`, `SmartCardTokenStore`, `KeePassUserStore`,
-`PeerConfigStore`, `PendingUserDao`, `CredentialDao`, `SessionDao` and `AdminSessionDao` only pass the calls on to `DB`.
+`UserStore`, `SmartCardUserStore`, `SmartCardCertStore`, `SmartCardTokenStore`, `DeviceCertStore`,
+`KeePassUserStore`, `PeerConfigStore`, `PendingUserDao`, `CredentialDao`, `SessionDao` and `AdminSessionDao` only pass the calls on to `DB`.
 
 - **Change the tables:** edit `phraselock.sql`, raise `CURRENT_DB_VERSION` in `DBSqlite` and add the step from the
   previous version to `migrate()`. At the start all missing steps run in one transaction. A database with a newer version
@@ -312,7 +316,7 @@ Run it from the project folder: `application.properties`, `mqtt.properties`, `ke
 ```
 
 The tests (`src/test/java`, JUnit) start plp-admin in a process of its own and use it like a browser; the FIDO key is
-one in software (`plp.support.FidoKey`). Port, configuration, CA and database are in a temporary directory that is
+one in software (`plp.support.FidoKey`), plp-core a stand-in (`plp.support.PlpCore`). Port, configuration, CA and database are in a temporary directory that is
 deleted afterwards, the files in the project folder are not touched. The report is
 `build/reports/tests/test/index.html`. Not covered: MQTT, KeePass sync, the JavaScript of the pages, real phones
 and real FIDO keys.

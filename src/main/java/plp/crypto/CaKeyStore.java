@@ -18,10 +18,13 @@ import java.security.cert.X509Certificate;
  */
 public record CaKeyStore(X509Certificate certificate, PrivateKey privateKey)
 {
+  /** Start of the file names, followed by the port and .pem or .key. */
+  static final String MQTT_PREFIX = "ca.mqtt_";
+
   public static CaKeyStore loadForPort(String caDirectory, String port) throws IOException, CertificateException
   {
-    X509Certificate cert = readCertificate(caDirectory + "/ca.mqtt_" + port + ".pem");
-    PrivateKey key = readPrivateKey(caDirectory + "/ca.mqtt_" + port + ".key");
+    X509Certificate cert = readCertificate(caDirectory + "/" + MQTT_PREFIX + port + ".pem");
+    PrivateKey key = readPrivateKey(caDirectory + "/" + MQTT_PREFIX + port + ".key");
     return new CaKeyStore(cert, key);
   }
 

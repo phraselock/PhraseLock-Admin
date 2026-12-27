@@ -21,7 +21,8 @@ public class Nav
         item(Paths.USER,           "users",               "Users",         currentPath),
         item(Paths.SMARTCARD, "identification-card", "SmartCards",    currentPath),
         item(Paths.KEEPASS,   "vault",               "KeePass Users", currentPath),
-        item(Paths.FIDO,           "key",                 "FIDO Keys",     currentPath)
+        item(Paths.FIDO,           "key",                 "FIDO Keys",     currentPath),
+        item(Paths.CERTIFICATE,    "certificate",         "Certificates",  currentPath)
       ),
       Page.groupTitle("Configuration"),
       nav().withClass("nav").with(

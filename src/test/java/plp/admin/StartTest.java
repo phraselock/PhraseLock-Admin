@@ -3,6 +3,8 @@ package plp.admin;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import plp.config.ConfigKeys;
 import plp.config.Paths;
 import plp.support.PlpAdmin;
@@ -32,7 +34,8 @@ import static plp.support.PlpAdmin.setting;
 /** Start of the program with its settings; creating, migrating and moving the database. */
 class StartTest
 {
-  private static final String VERSION_1 = "/db/phraselock-v1.sql";
+  /** Tables of an earlier version, %d: its number. */
+  private static final String EARLIER_VERSION = "/db/phraselock-v%d.sql";
 
   private PlpAdmin plp;
 
@@ -116,20 +119,21 @@ class StartTest
 
   // ── Migration ─────────────────────────────────────────────────────────────
 
-  @Test
-  void migratedDatabaseIsLikeANewOne() throws Exception
+  @ParameterizedTest
+  @ValueSource(ints = {1, 2})
+  void migratedDatabaseIsLikeANewOne(int version) throws Exception
   {
     String schema;
-    try (InputStream in = StartTest.class.getResourceAsStream(VERSION_1))
+    try (InputStream in = StartTest.class.getResourceAsStream(EARLIER_VERSION.formatted(version)))
     {
       schema = new String(in.readAllBytes(), StandardCharsets.UTF_8);
     }
     for (String sql : schema.split("(?m)^;\\s*$")) plp.update(sql);
     plp.update("INSERT INTO users (name, email, created_at, updated_at) VALUES ('Anna', 'anna@example.com', '2026', '2026')");
-    plp.update("PRAGMA user_version = 1");
+    plp.update("PRAGMA user_version = " + version);
     plp.start();
 
-    assertContains(plp.log(), "Migration from version 1 to 2");
+    assertContains(plp.log(), "Migration from version " + version + " to " + (version + 1), "Migration from version 2 to 3");
     assertEquals(List.of(List.of("Anna", "anna@example.com", "0")), plp.sql("SELECT name, email, admin FROM users"));
     try (PlpAdmin fresh = PlpAdmin.started())
     {

@@ -10,6 +10,7 @@ import plp.config.AppConfig;
 import plp.config.Paths;
 import plp.crypto.IClientCertIssuer;
 import plp.crypto.SmartCardCert;
+import plp.lib.DeviceCertStore;
 import plp.lib.SmartCardCertStore;
 import plp.lib.SmartCardConfig;
 import plp.lib.SmartCardTokenStore;
@@ -205,6 +206,7 @@ public class PLPHandler
       IClientCertIssuer.CertResult cert = certIssuer.issueFromPublicKey(publicKeyPem, req.get(PLPRequest.PORT), req.get(PLPRequest.DEFAULT_MODE));
       if (cert != null && !cert.certB64().isEmpty())
       {
+        addToList(req, cert.serialNr(), cert.notAfter());
         return new PLPResponse()
           .set("serialnr", cert.serialNr())
           .set("certb64", cert.certB64())
@@ -215,11 +217,12 @@ public class PLPHandler
     else if (os.equals("apple"))
     {
       String pwd = newPassword();
-      String pkcs12Hex = certIssuer.issuePkcs12(pwd, req.get(PLPRequest.PORT), req.get(PLPRequest.DEFAULT_MODE));
-      if (pkcs12Hex != null && !pkcs12Hex.isEmpty())
+      IClientCertIssuer.Pkcs12Result p12 = certIssuer.issuePkcs12(pwd, req.get(PLPRequest.PORT), req.get(PLPRequest.DEFAULT_MODE));
+      if (p12 != null && !p12.pkcs12Hex().isEmpty())
       {
+        addToList(req, p12.serialNr(), p12.notAfter());
         return new PLPResponse()
-          .set("crt", pkcs12Hex)
+          .set("crt", p12.pkcs12Hex())
           .set("pwd", pwd)
           .set("valid", "1")
           .set("ccrt", ccrt);
@@ -250,11 +253,12 @@ public class PLPHandler
       String ekuOid = EKU_OID_PREFIX + oidExt;
 
       String pwd = newPassword();
-      String pkcs12Hex = certIssuer.issuePkcs12WithEku(pwd, req.get(PLPRequest.PORT), req.get(PLPRequest.DEFAULT_MODE), ekuOid);
-      if (pkcs12Hex != null && !pkcs12Hex.isEmpty())
+      IClientCertIssuer.Pkcs12Result p12 = certIssuer.issuePkcs12WithEku(pwd, req.get(PLPRequest.PORT), req.get(PLPRequest.DEFAULT_MODE), ekuOid);
+      if (p12 != null && !p12.pkcs12Hex().isEmpty())
       {
+        addToList(req, p12.serialNr(), p12.notAfter());
         return new PLPResponse()
-          .set("crt", pkcs12Hex)
+          .set("crt", p12.pkcs12Hex())
           .set("pwd", pwd)
           .set("valid", "1")
           .set("ccrt", ccrt);
@@ -285,6 +289,7 @@ public class PLPHandler
       IClientCertIssuer.CertResult cert = certIssuer.issueFromPublicKey(publicKeyPem, req.get(PLPRequest.PORT), req.get(PLPRequest.DEFAULT_MODE));
       if (cert != null && !cert.certB64().isEmpty())
       {
+        addToList(req, cert.serialNr(), cert.notAfter());
         return new PLPResponse()
           .set("serialnr", cert.serialNr())
           .set("certb64", cert.certB64())
@@ -295,11 +300,12 @@ public class PLPHandler
     else if (os.equals("apple"))
     {
       String pwd = newPassword();
-      String pkcs12Hex = certIssuer.issuePkcs12(pwd, req.get(PLPRequest.PORT), req.get(PLPRequest.DEFAULT_MODE));
-      if (pkcs12Hex != null && !pkcs12Hex.isEmpty())
+      IClientCertIssuer.Pkcs12Result p12 = certIssuer.issuePkcs12(pwd, req.get(PLPRequest.PORT), req.get(PLPRequest.DEFAULT_MODE));
+      if (p12 != null && !p12.pkcs12Hex().isEmpty())
       {
+        addToList(req, p12.serialNr(), p12.notAfter());
         return new PLPResponse()
-          .set("crt", pkcs12Hex)
+          .set("crt", p12.pkcs12Hex())
           .set("pwd", pwd)
           .set("valid", "1")
           .set("ccrt", ccrt);
@@ -307,6 +313,12 @@ public class PLPHandler
     }
 
     return PLPResponse.invalid();
+  }
+
+  /** For the page Certificates. */
+  private static void addToList(PLPRequest req, String serialNr, Date notAfter)
+  {
+    DeviceCertStore.getInstance().add(serialNr, req.get(PLPRequest.DEV_ID), req.get(PLPRequest.OS), req.get(PLPRequest.PORT), notAfter);
   }
 
   private static String newPassword()

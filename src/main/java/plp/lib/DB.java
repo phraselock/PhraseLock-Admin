@@ -9,7 +9,7 @@ import java.util.List;
  * <p>
  * To connect another database, write a class with the same methods (for example DBPostgres) and add it to DBFactory;
  * nothing else in the program has to change. The program reaches the data through UserStore, SmartCardUserStore,
- * SmartCardCertStore, SmartCardTokenStore, KeePassUserStore, PeerConfigStore, PendingUserDao, CredentialDao,
+ * SmartCardCertStore, SmartCardTokenStore, DeviceCertStore, KeePassUserStore, PeerConfigStore, PendingUserDao, CredentialDao,
  * SessionDao and AdminSessionDao, which call the methods here.
  * <p>
  * Every implementation has to guarantee: a person, a SmartCard and a FIDO user cannot be deleted while something refers
@@ -76,6 +76,13 @@ public interface DB
   void replaceSmartCardToken(String token, String serialHex, long now, long expiresAt) throws SQLException;
   SmartCardToken findSmartCardToken(String token) throws SQLException;
   void markSmartCardTokenUsed(String token, long now) throws SQLException;
+
+  // ── Certificates of the phones and PCs for the MQTT broker (DeviceCertStore) ──
+
+  void addDeviceCert(String serialHex, String devId, String os, String port, Date notAfter) throws SQLException;
+
+  /** The newest first; the search covers device ID and serial number. */
+  Found<DeviceCertStore.Cert> searchDeviceCerts(String search, int limit) throws SQLException;
 
   // ── KeePass users (KeePassUserStore) ──────────────────────────────────────
 

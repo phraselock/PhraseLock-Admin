@@ -3,6 +3,7 @@ package plp.support;
 import org.bouncycastle.asn1.x500.X500Name;
 import org.bouncycastle.asn1.x509.BasicConstraints;
 import org.bouncycastle.asn1.x509.Extension;
+import org.bouncycastle.cert.X509CertificateHolder;
 import org.bouncycastle.cert.jcajce.JcaX509v3CertificateBuilder;
 import org.bouncycastle.openssl.jcajce.JcaPEMWriter;
 import org.bouncycastle.operator.jcajce.JcaContentSignerBuilder;
@@ -13,12 +14,14 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
+import java.security.PublicKey;
+import java.security.spec.ECGenParameterSpec;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Date;
 
-/** Creates a CA for the certificates of the SmartCards. */
-final class TestCa
+/** Creates CAs for the certificates of the SmartCards and of the devices. */
+public final class TestCa
 {
   private static final int      KEY_BITS = 2048;
   private static final Duration VALIDITY = Duration.ofDays(1);
@@ -30,19 +33,34 @@ final class TestCa
     KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");
     generator.initialize(KEY_BITS);
     KeyPair keys = generator.generateKeyPair();
-    X500Name name = new X500Name("CN=Test CA");
-    Instant now = Instant.now();
-    var builder = new JcaX509v3CertificateBuilder(name, BigInteger.ONE, Date.from(now.minus(VALIDITY)), Date.from(now.plus(VALIDITY)), name, keys.getPublic());
-    builder.addExtension(Extension.basicConstraints, true, new BasicConstraints(true));
-    write(certFile, builder.build(new JcaContentSignerBuilder("SHA256withRSA").build(keys.getPrivate())));
+    write(certFile, certificate("Test CA", keys.getPublic(), "Test CA", keys, VALIDITY));
     write(keyFile, keys.getPrivate());
   }
 
-  private static void write(Path file, Object pem) throws Exception
+  public static KeyPair ecKeys() throws Exception
+  {
+    KeyPairGenerator generator = KeyPairGenerator.getInstance("EC");
+    generator.initialize(new ECGenParameterSpec("secp256r1"));
+    return generator.generateKeyPair();
+  }
+
+  /** CA certificate for name, signed with the keys of issuer; a root if both are the same. */
+  public static X509CertificateHolder certificate(String name, PublicKey key, String issuer, KeyPair issuerKeys, Duration validity) throws Exception
+  {
+    Instant now = Instant.now();
+    var builder = new JcaX509v3CertificateBuilder(new X500Name("CN=" + issuer), BigInteger.ONE, Date.from(now.minus(VALIDITY)),
+      Date.from(now.plus(validity)), new X500Name("CN=" + name), key);
+    builder.addExtension(Extension.basicConstraints, true, new BasicConstraints(true));
+    String algorithm = issuerKeys.getPrivate().getAlgorithm().equals("RSA") ? "SHA256withRSA" : "SHA256withECDSA";
+    return builder.build(new JcaContentSignerBuilder(algorithm).build(issuerKeys.getPrivate()));
+  }
+
+  /** Writes certificates or keys as PEM. */
+  public static void write(Path file, Object... pem) throws Exception
   {
     try (Writer out = Files.newBufferedWriter(file); JcaPEMWriter writer = new JcaPEMWriter(out))
     {
-      writer.writeObject(pem);
+      for (Object o : pem) writer.writeObject(o);
     }
   }
 }

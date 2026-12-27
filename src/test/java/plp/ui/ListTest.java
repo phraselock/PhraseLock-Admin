@@ -71,6 +71,10 @@ class ListTest
       """);
     plp.update("INSERT INTO pending_users (person_id, user_id, reg_token, used) SELECT id, hex(randomblob(16)), '', 1 FROM users WHERE name LIKE 'User %'");
     plp.update("INSERT INTO peer_config SELECT 'dev-' || substr(name, 6), '{\"publ_x\":\"00\"}' FROM users WHERE name LIKE 'User %'");
+    plp.update("""
+      INSERT INTO device_certs SELECT 'ab' || hex(randomblob(16)), 'dev-' || substr(name, 6), 'ios', '8883', '2026-01-01 10:00:00', '2036-01-01 10:00:00'
+      FROM users WHERE name LIKE 'User %'
+      """);
   }
 
   private static String more(int limit, String total)
@@ -106,7 +110,8 @@ class ListTest
     Paths.SMARTCARD      + ",user-list,card4998,'5,000'",
     Paths.KEEPASS        + ",user-list,u4998@,'5,000'",
     Paths.FIDO           + ",fido-list,u4998@,'5,002'",
-    Paths.KEEPASS_DEVICE + ",device-list,dev-4998,'5,000'"})
+    Paths.KEEPASS_DEVICE + ",device-list,dev-4998,'5,000'",
+    Paths.CERTIFICATE    + ",certificate-list,dev-4998,'5,000'"})
   void listIsLimitedAndSearchFindsTheRest(String path, String listId, String search, String total)
   {
     String page = assertTimeout(Duration.ofSeconds(3), () -> plp.page(path));
@@ -135,6 +140,7 @@ class ListTest
       assertContains(empty.page(Paths.KEEPASS), "No KeePass users yet.");
       assertContains(empty.page(Paths.FIDO), "No users yet. Create them");
       assertContains(empty.page(Paths.KEEPASS_DEVICE), "No devices yet.");
+      assertContains(empty.page(Paths.CERTIFICATE), "No certificates yet.");
     }
   }
 
@@ -221,7 +227,7 @@ class ListTest
     Pattern inline = Pattern.compile("<script>|<script [^>]*>[^<]| on[a-z]+=\"");
     Pattern file   = Pattern.compile("src=\"(" + Paths.JS + "/[^\"]+)");
     for (String path : new String[]{Paths.LOGIN, Paths.CONFIG, Paths.USER, Paths.select(Paths.USER, Integer.parseInt(quotedId)), Paths.SMARTCARD,
-      Paths.KEEPASS, Paths.FIDO, Paths.select(Paths.FIDO, Integer.parseInt(quotedId)), Paths.KEEPASS_DEVICE, Paths.APPLICATION_CONFIG})
+      Paths.KEEPASS, Paths.FIDO, Paths.select(Paths.FIDO, Integer.parseInt(quotedId)), Paths.KEEPASS_DEVICE, Paths.CERTIFICATE, Paths.APPLICATION_CONFIG})
     {
       // the login page is only shown without a session
       Browser.Response r = (path.equals(Paths.LOGIN) ? plp.browser() : plp.admin()).get(path);

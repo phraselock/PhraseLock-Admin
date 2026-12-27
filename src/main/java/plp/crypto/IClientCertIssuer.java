@@ -1,5 +1,7 @@
 package plp.crypto;
 
+import java.util.Date;
+
 /**
  * Issues client certificates against the customer-provided CA
  * (ca.mqtt_&lt;port&gt;.pem/.key from the blueprint's certs/CA directory).
@@ -7,7 +9,11 @@ package plp.crypto;
  */
 public interface IClientCertIssuer
 {
-  record CertResult(String serialNr, String certB64) {}
+  /** notAfter: when the certificate stops being accepted, at the latest the end of the CA. */
+  record CertResult(String serialNr, String certB64, Date notAfter) {}
+
+  /** pkcs12Hex: PKCS#12 with key and certificate, hex-encoded. notAfter: as above. */
+  record Pkcs12Result(String serialNr, String pkcs12Hex, Date notAfter) {}
 
   /**
    * Port of createPrimeMQTTClientCert(): signs a client certificate for a
@@ -20,11 +26,11 @@ public interface IClientCertIssuer
    * a client certificate and returns a PKCS12 (hex-encoded) protected with
    * the given password (apple).
    */
-  String issuePkcs12(String password, String port, String defaultMode) throws Exception;
+  Pkcs12Result issuePkcs12(String password, String port, String defaultMode) throws Exception;
 
   /**
    * Port of createOrgClientCertNoFilesMD(): like issuePkcs12, but with a
    * dynamic extended-key-usage OID (ios).
    */
-  String issuePkcs12WithEku(String password, String port, String defaultMode, String ekuOid) throws Exception;
+  Pkcs12Result issuePkcs12WithEku(String password, String port, String defaultMode, String ekuOid) throws Exception;
 }

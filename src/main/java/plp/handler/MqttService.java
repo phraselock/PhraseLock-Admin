@@ -20,6 +20,9 @@ public class MqttService implements MqttCallback
   // Set to false before production use!
   private static final boolean ACCEPT_ALL_CERTS = true;
 
+  /** Start of broker.url for a connection with TLS and a client certificate. */
+  static final String TLS_SCHEME = "ssl://";
+
   private static MqttService instance;
 
   /** Incoming MQTT message for the inQueue. */
@@ -140,7 +143,7 @@ public class MqttService implements MqttCallback
       connectOpts.setPassword(password.getBytes(StandardCharsets.UTF_8));
     }
 
-    if (brokerUrl.startsWith("ssl://"))
+    if (brokerUrl.startsWith(TLS_SCHEME))
     {
       String clientCert = required(config, ConfigKeys.TLS_CLIENT_CERT);
       String clientKey  = required(config, ConfigKeys.TLS_CLIENT_KEY);

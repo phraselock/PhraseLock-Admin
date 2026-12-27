@@ -1,4 +1,4 @@
--- Tables of plp-admin for SQLite (DBSqlite), version 2.
+-- Tables of plp-admin for SQLite (DBSqlite), version 3.
 -- A new database is created from this file. If something changes here, raise CURRENT_DB_VERSION in DBSqlite and add the
 -- step from the previous version to DBSqlite.migrate(), so that existing databases get the same change.
 -- Statements are separated by a line that contains only a semicolon.
@@ -50,6 +50,17 @@ CREATE TABLE smartcard_tokens (
   created_at INTEGER NOT NULL,
   expires_at INTEGER NOT NULL,
   used_at    INTEGER
+)
+;
+-- Certificates issued to phones and PCs for the MQTT broker, without private keys. os: win, apple, ios, android.
+-- port: the CA of this broker port has signed. not_after: end of the certificate, at the latest the end of the CA.
+CREATE TABLE device_certs (
+  serial_hex TEXT PRIMARY KEY,
+  dev_id     TEXT NOT NULL,
+  os         TEXT NOT NULL,
+  port       TEXT NOT NULL,
+  issued_at  TEXT NOT NULL,
+  not_after  TEXT NOT NULL
 )
 ;
 -- KeePass users

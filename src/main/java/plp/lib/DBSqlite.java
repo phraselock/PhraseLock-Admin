@@ -28,7 +28,7 @@ public final class DBSqlite implements DB
   private static final int    BUSY_TIMEOUT_MS    = 5000;
   private static final String DB_NAME            = "phraselock.db";
   private static final String SCHEMA             = "/db/phraselock.sql";
-  private static final int    CURRENT_DB_VERSION = 2;
+  private static final int    CURRENT_DB_VERSION = 3;
 
   static final DateTimeFormatter FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
@@ -106,6 +106,16 @@ public final class DBSqlite implements DB
             )
             """);
         }
+        case 2 -> update(conn, """
+          CREATE TABLE device_certs (
+            serial_hex TEXT PRIMARY KEY,
+            dev_id     TEXT NOT NULL,
+            os         TEXT NOT NULL,
+            port       TEXT NOT NULL,
+            issued_at  TEXT NOT NULL,
+            not_after  TEXT NOT NULL
+          )
+          """);
         default -> throw new SQLException("no migration from version " + v);
       }
     }
@@ -236,6 +246,11 @@ public final class DBSqlite implements DB
   private static String now()
   {
     return LocalDateTime.now().format(FMT);
+  }
+
+  private static String text(Date date)
+  {
+    return LocalDateTime.ofInstant(date.toInstant(), ZoneId.systemDefault()).format(FMT);
   }
 
   private static String emptyToNull(String s)
@@ -438,11 +453,10 @@ public final class DBSqlite implements DB
   @Override
   public void addCert(String serialHex, String username, String upn, Date notAfter, String keyPem, String certPem, String guid) throws SQLException
   {
-    String end = LocalDateTime.ofInstant(notAfter.toInstant(), ZoneId.systemDefault()).format(FMT);
     if (!update("""
           INSERT INTO smartcard_certs (serial_hex, smartcard_id, upn, issued_at, not_after, key_pem, cert_pem, guid)
           SELECT ?, id, ?, ?, ?, ?, ?, ? FROM smartcard_users WHERE username = ?
-          """, serialHex, upn, now(), end, keyPem, certPem, guid, username))
+          """, serialHex, upn, now(), text(notAfter), keyPem, certPem, guid, username))
     {
       throw new SQLException("no SmartCard with the username " + username);
     }
@@ -530,6 +544,24 @@ public final class DBSqlite implements DB
   public void markSmartCardTokenUsed(String token, long now) throws SQLException
   {
     update("UPDATE smartcard_tokens SET used_at = ? WHERE token = ?", now, token);
+  }
+
+  // ── Certificates of the phones and PCs for the MQTT broker ────────────────
+
+  @Override
+  public void addDeviceCert(String serialHex, String devId, String os, String port, Date notAfter) throws SQLException
+  {
+    update("INSERT INTO device_certs (serial_hex, dev_id, os, port, issued_at, not_after) VALUES (?, ?, ?, ?, ?, ?)",
+      serialHex, devId, os, port, now(), text(notAfter));
+  }
+
+  @Override
+  public Found<DeviceCertStore.Cert> searchDeviceCerts(String search, int limit) throws SQLException
+  {
+    return search(rs -> new DeviceCertStore.Cert(rs.getString("serial_hex"), rs.getString("dev_id"), rs.getString("os"), rs.getString("port"),
+                                                 rs.getString("issued_at"), rs.getString("not_after")),
+      "SELECT *, COUNT(*) OVER () AS total FROM device_certs WHERE CONTAINS_TEXT(dev_id, ?) OR CONTAINS_TEXT(serial_hex, ?) " +
+      "ORDER BY issued_at DESC, rowid DESC LIMIT ?", search, search, limit);
   }
 
   // ── KeePass users ─────────────────────────────────────────────────────────
