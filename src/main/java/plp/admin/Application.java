@@ -12,6 +12,7 @@ import plp.crypto.IClientCertIssuer;
 import plp.handler.AuthorityHandler;
 import plp.handler.CertificateHandler;
 import plp.handler.ConfigHandler;
+import plp.handler.DatabaseHandler;
 import plp.handler.FidoHandler;
 import plp.handler.KeePassHandler;
 import plp.handler.KeyEncryptionHandler;
@@ -102,6 +103,7 @@ public class Application
       new AuthorityHandler().registerRoutes(config);
       new CertificateHandler().registerRoutes(config);
       new KeyEncryptionHandler().registerRoutes(config);
+      new DatabaseHandler().registerRoutes(config);
       new ConfigHandler().registerRoutes(config);
 
       // ── FIDO2 login ───────────────────────────────────────────────────────

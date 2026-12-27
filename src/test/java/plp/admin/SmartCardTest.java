@@ -4,15 +4,18 @@ import org.json.JSONObject;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import plp.config.ConfigKeys;
 import plp.config.Paths;
 import plp.support.Browser;
 import plp.support.PlpAdmin;
+import plp.support.PlpCore;
 import plp.ui.ErrorCode;
 
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.math.BigInteger;
 import java.nio.file.Files;
+import java.nio.file.StandardOpenOption;
 import java.security.KeyStore;
 import java.security.cert.CertificateFactory;
 import java.security.cert.X509CRL;
@@ -70,15 +73,39 @@ class SmartCardTest
   }
 
   @Test
-  void qrCodeCarriesTheNewestToken() throws Exception
+  void phoneFetchesTheCardWithTheNewestQrCode() throws Exception
   {
     String serial = plp.issueCertificate(plp.createSmartCard("bert"));
-    JSONObject card = new JSONObject(qr(serial).body()).getJSONObject("payload").getJSONObject("smartcard");
-    assertEquals("bert@example.com", card.getString("upn"));
-    assertEquals(serial, plp.value("SELECT serial_hex FROM smartcard_tokens WHERE token = ?", card.getString("token")));
+    try (PlpCore core = new PlpCore())
+    {
+      plp.restart(core.settings());
+      JSONObject card = card(serial);
+      assertEquals("bert@example.com", card.getString("upn"));
+      assertEquals("1", fetch(card).getString("valid"));
+      assertEquals("bert@example.com", fetch(card).getString("upn"), "again until it expires");
+      JSONObject newer = card(serial);
+      assertEquals("0", fetch(card).getString("valid"), "the newer code replaces it");
+      assertEquals("1", fetch(newer).getString("valid"));
 
-    qr(serial);
-    assertNull(plp.value("SELECT serial_hex FROM smartcard_tokens WHERE token = ?", card.getString("token")), "the newer token replaces it");
+      Files.writeString(plp.file(ConfigKeys.SMARTCARD_PROPERTIES), "\n" + PlpAdmin.setting(ConfigKeys.CARD_TOKEN_SINGLEUSE, true), StandardOpenOption.APPEND);
+      assertEquals("1", fetch(newer).getString("valid"));
+      assertEquals("0", fetch(newer).getString("valid"), "used");
+      JSONObject last = card(serial);
+      plp.restart(core.settings());
+      assertEquals("0", fetch(last).getString("valid"), "after a restart a new code is needed");
+    }
+  }
+
+  private JSONObject card(String serial)
+  {
+    return new JSONObject(qr(serial).body()).getJSONObject("payload").getJSONObject("smartcard");
+  }
+
+  /** The request of a phone after the scan. */
+  private JSONObject fetch(JSONObject card)
+  {
+    return new JSONObject(plp.browser().postJson(Paths.API_VALIDATE + "/smartcard",
+      new JSONObject().put("devId", "dev-1").put("qrc", "code").put("token", card.getString("token"))).body());
   }
 
   @Test

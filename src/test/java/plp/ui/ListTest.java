@@ -69,7 +69,7 @@ class ListTest
     plp.update("""
       INSERT INTO keepass_users (name, email, created_at, updated_at, user_id) SELECT name, email, '2026', '2026', id FROM users WHERE name LIKE 'User %'
       """);
-    plp.update("INSERT INTO pending_users (person_id, user_id, reg_token, used) SELECT id, hex(randomblob(16)), '', 1 FROM users WHERE name LIKE 'User %'");
+    plp.update("UPDATE users SET webauthn_id = hex(randomblob(16)) WHERE name LIKE 'User %'");
     plp.update("INSERT INTO peer_config SELECT 'dev-' || substr(name, 6), '{\"publ_x\":\"00\"}' FROM users WHERE name LIKE 'User %'");
     plp.update("""
       INSERT INTO device_certs SELECT 'ab' || hex(randomblob(16)), 'dev-' || substr(name, 6), 'ios', '8883', '2026-01-01 10:00:00', '2036-01-01 10:00:00'

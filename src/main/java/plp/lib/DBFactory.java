@@ -12,18 +12,17 @@ public final class DBFactory
    * Opens the database when the program starts. Throws if it cannot be used: the program must not start with another,
    * empty database then.
    *
-   * @param type         db.type
-   * @param dbFile       db.file, empty: phraselock.db next to the JAR
-   * @param fido2DbFile  webauthn.import: database of an earlier plp-fido2 that is taken over once, may be empty
+   * @param type    db.type
+   * @param dbFile  db.file, empty: phraselock.db next to the JAR
    */
-  public static void init(String type, String dbFile, String fido2DbFile)
+  public static void init(String type, String dbFile)
   {
     DbType dbType = DbType.of(type);
     if (dbType == null)
       throw new IllegalStateException(ConfigKeys.DB_TYPE + ": unknown value \"" + type + "\", expected: " + DbType.SQLITE.value);
     instance = switch (dbType)
     {
-      case SQLITE -> new DBSqlite(dbFile, fido2DbFile);
+      case SQLITE -> new DBSqlite(dbFile);
     };
   }
 

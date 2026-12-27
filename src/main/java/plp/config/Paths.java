@@ -18,6 +18,7 @@ public final class Paths
   public static final String CERTIFICATE        = ADMIN + "/certificate";
   public static final String KEY_ENCRYPTION     = SMARTCARD + "/encryption";
   public static final String KEEPASS_DEVICE     = ADMIN + "/keepass-device";
+  public static final String DATABASE           = ADMIN + "/database";
   public static final String APPLICATION_CONFIG = ADMIN + "/appconfig";
   public static final String MQTT_CONFIG        = ADMIN + "/mqttconfig";
   public static final String SMARTCARD_CONFIG   = ADMIN + "/smartcardconfig";
@@ -92,6 +93,10 @@ public final class Paths
   public static final String PARAM_TOKEN    = "token";
   public static final String PARAM_ARCHIVED = "archived";
   public static final String PARAM_SEARCH   = "q";
+  public static final String PARAM_TABLE    = "table";
+  public static final String PARAM_COLUMN   = "column";
+  public static final String PARAM_VALUE    = "value";
+  public static final String PARAM_PAGE     = "page";
 
   private Paths() {}
 

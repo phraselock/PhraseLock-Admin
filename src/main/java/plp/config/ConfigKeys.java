@@ -27,7 +27,6 @@ public final class ConfigKeys
   public static final String DB_FILE                  = "db.file";
   public static final String WEBAUTHN_ENABLED         = "webauthn.enabled";
   public static final String WEBAUTHN_RPID            = "webauthn.rpid";
-  public static final String WEBAUTHN_IMPORT          = "webauthn.import";
   public static final String WEBAUTHN_SIGNCOUNT_CHECK = "webauthn.signcount.check";
   public static final String BES_KEEPASS_ENABLED      = "bes.keepass.enabled";
 

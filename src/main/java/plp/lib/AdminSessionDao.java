@@ -1,10 +1,14 @@
 package plp.lib;
 
 import com.ipoxo.plcore.lib.Log;
+import plp.crypto.Hash;
 
 import java.sql.SQLException;
 
-/** Administrators and the sessions of the admin UI (cookie plp_admin_session). Separate from the FIDO login of the users. */
+/**
+ * Administrators and the sessions of the admin UI (cookie plp_admin_session). Separate from the FIDO login of the users.
+ * The database only gets the hash of the session id.
+ */
 public final class AdminSessionDao
 {
   public static final int SESSION_MAX_AGE_S = 60 * 60 * 8;   // 8 hours
@@ -16,21 +20,21 @@ public final class AdminSessionDao
   public static String create(Integer userId)
   {
     String sessionId = SessionDao.generateId();
-    try { db().addAdminSession(sessionId, userId, now(), now() + SESSION_MAX_AGE_S); return sessionId; }
+    try { db().addAdminSession(Hash.of(sessionId), userId, now(), now() + SESSION_MAX_AGE_S); return sessionId; }
     catch (SQLException e) { Log.e("[AdminSessionDao] create: " + e.getMessage()); return null; }
   }
 
   public static Session find(String sessionId)
   {
     if (sessionId == null || sessionId.isBlank()) return null;
-    try { return db().findAdminSession(sessionId, now()); }
+    try { return db().findAdminSession(Hash.of(sessionId), now()); }
     catch (SQLException e) { Log.e("[AdminSessionDao] find: " + e.getMessage()); return null; }
   }
 
   public static void delete(String sessionId)
   {
     if (sessionId == null || sessionId.isBlank()) return;
-    try { db().deleteAdminSession(sessionId); }
+    try { db().deleteAdminSession(Hash.of(sessionId)); }
     catch (SQLException e) { Log.e("[AdminSessionDao] delete: " + e.getMessage()); }
   }
 

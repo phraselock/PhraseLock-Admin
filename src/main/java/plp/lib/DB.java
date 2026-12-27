@@ -10,8 +10,8 @@ import java.util.List;
  * <p>
  * To connect another database, write a class with the same methods (for example DBPostgres) and add it to DBFactory;
  * nothing else in the program has to change. The program reaches the data through UserStore, SmartCardUserStore,
- * SmartCardCertStore, SmartCardTokenStore, DeviceCertStore, KeePassUserStore, PeerConfigStore, PendingUserDao, CredentialDao,
- * SessionDao and AdminSessionDao, which call the methods here.
+ * SmartCardCertStore, DeviceCertStore, KeePassUserStore, PeerConfigStore, PendingUserDao, CredentialDao,
+ * DatabaseStore and AdminSessionDao, which call the methods here.
  * <p>
  * Every implementation has to guarantee: a person, a SmartCard and a FIDO user cannot be deleted while something refers
  * to them (the delete methods return false or throw), emails of persons are unique regardless of upper and lower case.
@@ -34,7 +34,7 @@ public interface DB
   /** May the person sign in to the admin UI? In one transaction: false also ends the sessions of the admin UI. */
   boolean setUserAdmin(int id, boolean admin) throws SQLException;
 
-  /** In one transaction: sets the archive date, removes an open registration code and all login sessions. */
+  /** In one transaction: sets the archive date, removes an open registration code and the sessions of the admin UI. */
   boolean archiveUser(int id) throws SQLException;
   boolean restoreUser(int id) throws SQLException;
   boolean deleteUser(int id) throws SQLException;
@@ -93,16 +93,6 @@ public interface DB
   /** Afterwards the files of the database contain nothing that has been deleted or replaced. */
   void removeDeletedData() throws SQLException;
 
-  // ── Tokens of the SmartCard QR codes (SmartCardTokenStore) ────────────────
-
-  /** Times in milliseconds; usedAt is null as long as the token has not been used. */
-  record SmartCardToken(String username, String serialHex, long expiresAt, Long usedAt) {}
-
-  /** In one transaction: deletes all tokens of the same SmartCard and all expired ones, then stores the new one. */
-  void replaceSmartCardToken(String token, String serialHex, long now, long expiresAt) throws SQLException;
-  SmartCardToken findSmartCardToken(String token) throws SQLException;
-  void markSmartCardTokenUsed(String token, long now) throws SQLException;
-
   // ── Certificates of the phones and PCs for the MQTT broker (DeviceCertStore) ──
 
   void addDeviceCert(String serialHex, String devId, String os, String port, Date notAfter) throws SQLException;
@@ -140,18 +130,18 @@ public interface DB
   PendingUserDao.PendingUser findPendingUserByEmail(String email) throws SQLException;
 
   /**
-   * Sets a new, unused code. webAuthnUserId is only used for the first code of a person and stays the same afterwards.
+   * Sets a new code. webAuthnUserId is only used for the first code of a person and stays the same afterwards.
    * Returns false for a person without an email or an archived one.
    */
   boolean setRegToken(int userId, String webAuthnUserId, String token) throws SQLException;
   void deleteRegToken(int userId) throws SQLException;
 
-  /** True if the code is unused and the person is not archived. */
+  /** True if this is the open code and the person is not archived. */
   boolean isValidRegToken(String email, String token) throws SQLException;
-  void markRegTokenUsed(String email) throws SQLException;
 
   // ── FIDO: registered keys (CredentialDao) ─────────────────────────────────
 
+  /** Throws if there is no person with this ID or the key is already registered. */
   void addCredential(String webAuthnUserId, String displayName, String domain, String credentialId, String credentialRecord,
                      String publicKey, long signCounter, String authenticator) throws SQLException;
   List<CredentialDao.CredentialSummary> findCredentials(String webAuthnUserId) throws SQLException;
@@ -165,12 +155,6 @@ public interface DB
   void updateCredentialName(int id, String displayName) throws SQLException;
   void deleteCredential(int id) throws SQLException;
 
-  // ── FIDO: login sessions (SessionDao) ─────────────────────────────────────
-
-  void addSession(String sessionId, String webAuthnUserId) throws SQLException;
-  String findSessionUserId(String sessionId) throws SQLException;
-  void deleteSession(String sessionId) throws SQLException;
-
   // ── Admin UI: administrators and their sessions (AdminSessionDao) ─────────
 
   /** True if there is an administrator with a FIDO key who is not archived. */
@@ -180,9 +164,17 @@ public interface DB
   Integer findAdminId(String webAuthnUserId) throws SQLException;
 
   /** In one transaction: deletes the expired sessions, then stores the new one. userId null: signed in with the token. Times in seconds. */
-  void addAdminSession(String sessionId, Integer userId, long now, long expiresAt) throws SQLException;
+  void addAdminSession(String sessionHash, Integer userId, long now, long expiresAt) throws SQLException;
 
   /** Null if the session is unknown or expired, or the person is no administrator any more or archived. */
-  AdminSessionDao.Session findAdminSession(String sessionId, long now) throws SQLException;
-  void deleteAdminSession(String sessionId) throws SQLException;
+  AdminSessionDao.Session findAdminSession(String sessionHash, long now) throws SQLException;
+  void deleteAdminSession(String sessionHash) throws SQLException;
+
+  // ── The database itself (DatabaseStore) ───────────────────────────────────
+
+  DatabaseStore.Info info() throws SQLException;
+  List<DatabaseStore.Table> tables() throws SQLException;
+
+  /** table and filter: from tables(). filter null: all rows. */
+  Found<List<String>> rows(DatabaseStore.Table table, DatabaseStore.Column filter, String value, int offset, int limit) throws SQLException;
 }

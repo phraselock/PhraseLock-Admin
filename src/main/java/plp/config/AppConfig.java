@@ -154,12 +154,6 @@ public class AppConfig
     return PROPS.getProperty(ConfigKeys.WEBAUTHN_RPID, "").trim().toLowerCase();
   }
 
-  /** Database of an earlier plp-fido2 that is taken over once; may be empty. */
-  public static String webAuthnImport()
-  {
-    return PROPS.getProperty(ConfigKeys.WEBAUTHN_IMPORT, "").trim();
-  }
-
   /** Sign counter check (FIDO "signCount"). Read on every call, so a change in application.properties takes effect without restart. */
   public static boolean signCountCheck()
   {

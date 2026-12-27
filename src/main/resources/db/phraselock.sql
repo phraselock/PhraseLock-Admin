@@ -1,10 +1,12 @@
--- Tables of plp-admin for SQLite (DBSqlite), version 4.
+-- Tables of plp-admin for SQLite (DBSqlite), version 8.
 -- A new database is created from this file. If something changes here, raise CURRENT_DB_VERSION in DBSqlite and add the
 -- step from the previous version to DBSqlite.migrate(), so that existing databases get the same change.
 -- Statements are separated by a line that contains only a semicolon.
 
 -- The persons. archived_at is set: the person and everything that belongs to it is hidden and cannot sign in with FIDO.
 -- admin = 1: may sign in to the admin UI with a FIDO key.
+-- webauthn_id: user ID (hex) on the FIDO keys of the person, created with the first registration code and never changed.
+-- reg_token: open registration code for a FIDO key.
 CREATE TABLE users (
   id          INTEGER PRIMARY KEY AUTOINCREMENT,
   name        TEXT NOT NULL,
@@ -12,8 +14,12 @@ CREATE TABLE users (
   created_at  TEXT NOT NULL,
   updated_at  TEXT NOT NULL,
   archived_at TEXT,
-  admin       INTEGER NOT NULL DEFAULT 0
+  admin       INTEGER NOT NULL DEFAULT 0,
+  webauthn_id TEXT,
+  reg_token   TEXT
 )
+;
+CREATE UNIQUE INDEX users_idx01 ON users (webauthn_id)
 ;
 -- SmartCards
 CREATE TABLE smartcard_users (
@@ -54,15 +60,6 @@ CREATE TABLE key_encryption (
   changed_at  TEXT NOT NULL
 )
 ;
--- Tokens of the SmartCard QR codes (times in milliseconds)
-CREATE TABLE smartcard_tokens (
-  token      TEXT PRIMARY KEY,
-  serial_hex TEXT NOT NULL REFERENCES smartcard_certs (serial_hex) ON DELETE CASCADE,
-  created_at INTEGER NOT NULL,
-  expires_at INTEGER NOT NULL,
-  used_at    INTEGER
-)
-;
 -- Certificates issued to phones and PCs for the MQTT broker, without private keys. os: win, apple, ios, android.
 -- port: the CA of this broker port has signed. not_after: end of the certificate, at the latest the end of the CA.
 CREATE TABLE device_certs (
@@ -92,21 +89,10 @@ CREATE TABLE peer_config (
   config TEXT NOT NULL
 )
 ;
--- FIDO: fixed WebAuthn user ID (hex) and registration code of a person.
--- Goes with the person, unless there are keys: these refer to it with RESTRICT.
-CREATE TABLE pending_users (
-  id         INTEGER PRIMARY KEY AUTOINCREMENT,
-  person_id  INTEGER NOT NULL UNIQUE REFERENCES users (id) ON DELETE CASCADE,
-  user_id    TEXT NOT NULL UNIQUE,
-  reg_token  TEXT NOT NULL,
-  created_at INTEGER DEFAULT (unixepoch()),
-  used       INTEGER DEFAULT 0
-)
-;
 -- FIDO: registered keys
 CREATE TABLE credentials (
   id                INTEGER PRIMARY KEY AUTOINCREMENT,
-  user_id           TEXT NOT NULL REFERENCES pending_users (user_id) ON DELETE RESTRICT,
+  user_id           INTEGER NOT NULL REFERENCES users (id) ON DELETE RESTRICT,
   display_name      TEXT DEFAULT NULL,
   domain            TEXT DEFAULT NULL,
   credential_id     TEXT NOT NULL UNIQUE,
@@ -120,22 +106,9 @@ CREATE TABLE credentials (
 ;
 CREATE INDEX credentials_idx01 ON credentials (user_id)
 ;
--- FIDO: login sessions
-CREATE TABLE sessions (
-  id         TEXT PRIMARY KEY,
-  user_id    TEXT NOT NULL REFERENCES pending_users (user_id) ON DELETE CASCADE,
-  created_at INTEGER DEFAULT (unixepoch())
-)
-;
--- Sessions of the admin UI. user_id is null: signed in with the token. Time in seconds.
+-- Sessions of the admin UI, id: SHA-256 of the session id. user_id is null: signed in with the token. Time in seconds.
 CREATE TABLE admin_sessions (
   id         TEXT PRIMARY KEY,
   user_id    INTEGER REFERENCES users (id) ON DELETE CASCADE,
   expires_at INTEGER NOT NULL
-)
-;
--- Earlier databases that have been taken over into this one: 'plp-admin', 'plp-fido2'
-CREATE TABLE imported (
-  program     TEXT PRIMARY KEY,
-  imported_at TEXT NOT NULL
 )

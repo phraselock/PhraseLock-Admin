@@ -108,7 +108,6 @@ public class SmartCardHandler
         if (ttlParam != null && !ttlParam.isBlank()) ttl = Math.max(1, Integer.parseInt(ttlParam.trim()));
 
         String token = SmartCardTokenStore.getInstance().create(cert.username(), cert.serialHex(), ttl);
-        if (token == null) { ctx.status(HttpStatus.INTERNAL_SERVER_ERROR).result("token creation failed"); return; }
 
         JSONObject sc = new JSONObject();
         sc.put("token", token);

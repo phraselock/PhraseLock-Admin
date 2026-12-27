@@ -44,7 +44,6 @@ public class WebAuthn
   private static final int    ALG_RS256         = -257;
   
   private static final String SESSION_COOKIE    = "plp_fido2_session";
-  private static final int    SESSION_MAX_AGE_S = 60 * 60 * 24 * 30;   // 30 days
   
   // Values kept in the session between the two steps of registration and login
   private static final String ATTR_REG_EMAIL        = "reg_email";
@@ -86,7 +85,7 @@ public class WebAuthn
       return;
     }
 
-    // Store email for markUsed after finish, and the token to check it again there
+    // Store email and token to check them again after finish
     ctx.sessionAttribute(ATTR_REG_EMAIL, user);
     ctx.sessionAttribute(ATTR_REG_TOKEN, token);
 
@@ -265,8 +264,8 @@ public class WebAuthn
       return;
     }
 
-    // Mark registration token as used
-    PendingUserDao.markUsed(regEmail);
+    // The registration token works only once
+    PendingUserDao.deleteToken(PendingUserDao.findByEmail(regEmail).id());
 
     ctx.result("Registration successful!");
   }
@@ -364,7 +363,7 @@ public class WebAuthn
     String sessionId = SessionDao.create(userId);
     Cookie sessionCookie = new Cookie(SESSION_COOKIE, sessionId);
     sessionCookie.setPath("/");
-    sessionCookie.setMaxAge(SESSION_MAX_AGE_S);
+    sessionCookie.setMaxAge(SessionDao.SESSION_MAX_AGE_S);
     sessionCookie.setHttpOnly(true);
     sessionCookie.setSameSite(SameSite.STRICT);
     ctx.cookie(sessionCookie);

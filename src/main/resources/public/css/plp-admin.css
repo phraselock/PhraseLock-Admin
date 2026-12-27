@@ -212,3 +212,17 @@ input[readonly] { background: #F4F6F9; color: var(--explain); }
 /* Certificate Authorities: enter a key */
 .key-form textarea { min-height: 110px; resize: vertical; }
 .key-form.drop textarea { background: var(--selected); }
+
+/* Database: structure and rows of a table, one row with all values */
+.row .count { white-space: nowrap; }
+.sheet { overflow-x: auto; }
+.sheet table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.sheet th { padding: 11px 12px; text-align: left; font-size: 12px; font-weight: 400; color: var(--secondary); background: #F7FAFD; white-space: nowrap; }
+.sheet td { padding: 9px 12px; border-top: 1px solid var(--background); color: var(--explain); white-space: nowrap; }
+.sheet td b { color: #000; font-weight: 600; }
+.sheet th:first-child, .sheet td:first-child { padding-left: 18px; }
+.record th { width: 1%; vertical-align: top; border-top: 1px solid var(--background); }
+.record td { white-space: pre-wrap; overflow-wrap: anywhere; font-family: ui-monospace, Consolas, "Liberation Mono", monospace; font-size: 12px; }
+.explain.below { margin-top: 8px; }
+.pages { margin: 12px 12px 0; }
+.pages .muted { flex-basis: auto; }

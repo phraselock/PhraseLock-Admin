@@ -274,6 +274,8 @@ A replacement needs them only if they are used.
 
 ### What has to be moved
 
+The page **Database** shows all tables and how they belong together.
+
 | What | From | Needed for |
 |---|---|---|
 | MQTT root and intermediate, with the key of the intermediate | `PKI/clients-mqtt/CA` | phones and PCs keep their certificates |
@@ -323,8 +325,8 @@ come without a client certificate.
 | `smartcard` | the same as for iOS, and `upn` |
 | refused | `valid` = `0` |
 
-The QR code of a SmartCard contains `{"smartcard":{"token":"…","upn":"…","guid":"…"}}`. The token is a random text that plp-admin has stored
-for one certificate with an end time.
+The QR code of a SmartCard contains `{"smartcard":{"token":"…","upn":"…","guid":"…"}}`. The token is a random text that plp-admin keeps
+in its memory for one certificate, with an end time.
 
 ### Certificates for phones and PCs
 

@@ -136,10 +136,8 @@ public class FidoPage
   static DomContent codeCell(PendingUserDao.PendingUser u, String back)
   {
     return span().withClass("code").with(
-      u.used()
-        ? (u.regToken().isEmpty()
-            ? span("No code").withClass("state none")
-            : span("Used").withClass("state ok"))
+      u.regToken().isEmpty()
+        ? span("No code").withClass("state none")
         : each(span(u.regToken()).withClass("token"), span("Pending").withClass("state"), deleteCodeForm(u, back))
     );
   }

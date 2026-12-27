@@ -24,7 +24,7 @@ public class Main
   {
     try
     {
-      DBFactory.init(AppConfig.dbType(), AppConfig.dbFile(), AppConfig.webAuthnImport());
+      DBFactory.init(AppConfig.dbType(), AppConfig.dbFile());
     }
     catch (IllegalStateException e)
     {

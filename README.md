@@ -103,7 +103,7 @@ To go back, delete or rename the newer JAR and run it again, or set the link you
 ## Database
 
 All data is in one SQLite database, `phraselock.db` next to the JAR: users, SmartCards with certificates and private
-keys, the list of the device certificates (without keys), KeePass users, public keys of the phones, FIDO keys and sessions. **It contains private keys**, only the service
+keys, the list of the device certificates (without keys), KeePass users, public keys of the phones, FIDO keys and the sessions of the admin UI. **It contains private keys**, only the service
 user may read it (the file is created with mode 600). They can be encrypted, see [Key encryption](#key-encryption).
 
 - `db.file` in `application.properties` is the absolute path of the database; the installer enters it. Empty means
@@ -111,14 +111,18 @@ user may read it (the file is created with mode 600). They can be encrypted, see
   writable for the service user. To move the database, stop the service, move the file and change the path.
 - If the file cannot be used, the service does not start and writes the reason to the log. It never starts with
   another, empty database instead.
-- **Earlier databases** are taken over once, at the first start: `users.db`, `smartcard-users.db`, `keepass-users.db`
-  and `peer-config.db`. The old files are only read and stay as a backup. **To go back to the earlier version, start the
-  old JAR again**; changes made in the meantime are not in the old files. Delete them when you no longer need the
-  backup: `smartcard-users.db` contains private keys.
-- Certificates of a SmartCard that was deleted in an earlier version are taken over too. The SmartCard appears again,
-  so that you can revoke them.
+- **Update from 1.0.5 or earlier:** this version does not take over the separate databases of those versions (`users.db`,
+  `smartcard-users.db`, `keepass-users.db`, `peer-config.db`). Install 1.0.6 first and start it once.
 - References are protected by the database itself (foreign keys): a user with entries and a SmartCard with
   certificates cannot be deleted.
+- **The page Database** (`/admin/database`) shows all tables with their purpose, structure, references and rows, exactly as they are
+  stored and with nothing left out. It only reads. What must not be seen there must not be in the database in the clear either:
+  private keys can be [encrypted](#key-encryption) and of the session ids of the admin UI only the SHA-256 hash is stored.
+  The codes in the SmartCard QR codes and the sessions of `/webauthn/login.html` are only in the memory: after a restart of
+  plp-admin an open QR code has to be created again and the users sign in there again. These sessions end after 30 days.
+  So a copy of the database does not open a session. The exception are FIDO registration codes that have not been used yet: they are
+  stored as they are, because the page **FIDO Keys** shows them.
+- **Update from version 4 of the database or earlier:** everybody has to sign in once more.
 
 ### Key encryption
 
@@ -135,7 +139,7 @@ It protects copies, backups and snapshots of the database. It does not protect a
 - **Change password** asks for the current one. It also creates a new AES key and encrypts all private keys again.
 - **Lost password:** the private keys are lost, nobody can recover them. **Delete private keys** removes them and the password.
   SmartCards that are on a phone keep working, another phone needs a new certificate.
-- **Older copies are not changed.** Delete backups and the databases of earlier versions (`smartcard-users.db`), or keep them as safe as
+- **Older copies are not changed.** Delete backups of the database, or keep them as safe as
   the keys. After a change of the password a backup still opens with the password that was valid at that time.
 - The keys of the CAs and the key for the MQTT broker are files and are not covered, see [docs/certificates.md](docs/certificates.md).
 
@@ -152,13 +156,12 @@ program that reads the keys without plp-admin, is in [docs/certificates.md](docs
 | `plp/lib/DBSqlite.java` | Implementation for SQLite: all SQL, version number, migration steps |
 | `resources/db/phraselock.sql` | The tables of a new SQLite database |
 | `plp/lib/DBFactory.java` | Selects the implementation (`db.type`) |
-| `plp/lib/DBImport.java` | Takes over the databases of earlier versions |
 
-`UserStore`, `SmartCardUserStore`, `SmartCardCertStore`, `SmartCardTokenStore`, `DeviceCertStore`,
-`KeePassUserStore`, `PeerConfigStore`, `PendingUserDao`, `CredentialDao`, `SessionDao` and `AdminSessionDao` only pass the calls on to `DB`.
+`UserStore`, `SmartCardUserStore`, `SmartCardCertStore`, `DeviceCertStore`,
+`KeePassUserStore`, `PeerConfigStore`, `PendingUserDao`, `CredentialDao`, `DatabaseStore` and `AdminSessionDao` only pass the calls on to `DB`.
 
 - **Change the tables:** edit `phraselock.sql`, raise `CURRENT_DB_VERSION` in `DBSqlite` and add the step from the
-  previous version to `migrate()`. At the start all missing steps run in one transaction. A database with a newer version
+  previous version to `migrate()`. A new table also gets an entry in `DatabaseTable` with its purpose for the page **Database**. At the start all missing steps run in one transaction. A database with a newer version
   than the program is refused.
 - **Connect another database** (PostgreSQL, SQL Server, …): write a class that implements `DB`, for example
   `DBPostgres`, add its JDBC driver to `build.gradle`, its name to the enum `DbType` and the class to `DBFactory`, and
@@ -231,12 +234,12 @@ Four pages, each with its own list:
 | **Users** (`/admin/user`) | `users` | The persons (name, email) and what is assigned to them |
 | **SmartCards** (`/admin/smartcard-user`) | `smartcard_users` | Windows account, certificates, QR code, P12 |
 | **KeePass Users** (`/admin/keepass-user`) | `keepass_users` | Label, filter tags, QR code |
-| **FIDO Keys** (`/admin/fido`) | `pending_users`, `credentials` | Registration codes, registered keys |
+| **FIDO Keys** (`/admin/fido`) | `users`, `credentials` | Registration codes, registered keys |
 
 - The lists show the first 100 entries (`Found.LIST_LIMIT`), the search runs on the server and finds all of them. With
   more than 20 free entries the selection for **Assign** gets a search field of its own (`Found.SELECT_LIMIT`).
-- **Archive user** hides a user and everything assigned. Nothing is deleted except an open registration code and the FIDO
-  login sessions. FIDO keys can no longer register or sign in. **SmartCard certificates stay valid until they are
+- **Archive user** hides a user and everything assigned. Nothing is deleted except an open registration code and the
+  sessions of the user. FIDO keys can no longer register or sign in. **SmartCard certificates stay valid until they are
   revoked, and phones already set up for KeePass keep syncing.** **Show archived** lists archived users, **Restore**
   brings them back. Their email stays reserved.
 - **Delete user** works only if nothing is assigned.

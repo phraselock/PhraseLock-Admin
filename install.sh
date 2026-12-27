@@ -163,7 +163,6 @@ E_ADMIN_TOKEN=""
 E_LOGIN_TOKEN="true"
 E_DB_FILE=""
 E_WEBAUTHN="true"
-E_WEBAUTHN_IMPORT=""
 E_RPID=""
 E_SIGNCOUNT=""
 E_KEEPASS_ENABLED="true"
@@ -191,7 +190,6 @@ if [[ -f "$APP_PROPS" ]]; then
   E_LOGIN_TOKEN=$(_get admin.login.token "$APP_PROPS" "true")
   E_DB_FILE=$(_get db.file "$APP_PROPS" "")
   E_WEBAUTHN=$(_get webauthn.enabled "$APP_PROPS" "true")
-  E_WEBAUTHN_IMPORT=$(_get webauthn.import "$APP_PROPS" "")
   E_SIGNCOUNT=$(_get webauthn.signcount.check "$APP_PROPS" "")
   E_RPID=$(_get webauthn.rpid "$APP_PROPS" "")
   E_KEEPASS_ENABLED=$(_get bes.keepass.enabled "$APP_PROPS" "true")
@@ -253,46 +251,17 @@ else
   KEEPASS_ENABLED=false
 fi
 
-# FIDO2 login. plp-fido2 on the same server is replaced: both would serve /webauthn/.
-# It is stopped later, when all questions have been answered.
-FIDO2_DIR="/opt/phraselock/fido2"
-WEBAUTHN_IMPORT="$E_WEBAUTHN_IMPORT"
-STOP_FIDO2=false
-if systemctl is-active --quiet plp-fido2 || systemctl is-enabled --quiet plp-fido2 2>/dev/null; then
-  if "$DIALOG" --title "$TITLE (FIDO2)" --yesno \
-"plp-fido2 is installed on this server. plp-admin contains
-the FIDO2 login now.
-
-Yes: plp-admin takes over its users, keys and sessions;
-plp-fido2 is stopped and disabled (nothing is deleted).
-
-No: plp-fido2 stays as it is, plp-admin does not offer
-the FIDO2 login.
-
-Take over plp-fido2?" 18 65; then
-    WEBAUTHN=true
-    STOP_FIDO2=true
-    if [[ -f "$FIDO2_DIR/phraselockWebAuthn.db" ]]; then
-      WEBAUTHN_IMPORT="$FIDO2_DIR/phraselockWebAuthn.db"
-    fi
-    if [[ -z "$E_SIGNCOUNT" ]]; then
-      E_SIGNCOUNT=$(_get webauthn.signcount.check "$FIDO2_DIR/application.properties" "")
-    fi
-  else
-    WEBAUTHN=false
-  fi
-else
-  WEBAUTHN_DEFAULT_FLAG=""
-  [[ "$E_WEBAUTHN" == "true" ]] || WEBAUTHN_DEFAULT_FLAG="--defaultno"
-  if "$DIALOG" --title "$TITLE (FIDO2)" $WEBAUTHN_DEFAULT_FLAG --yesno \
+# FIDO2 login.
+WEBAUTHN_DEFAULT_FLAG=""
+[[ "$E_WEBAUTHN" == "true" ]] || WEBAUTHN_DEFAULT_FLAG="--defaultno"
+if "$DIALOG" --title "$TITLE (FIDO2)" $WEBAUTHN_DEFAULT_FLAG --yesno \
 "Enable the FIDO2 login?
 
 Users can register and sign in with a passkey under
 /webauthn/ (public, without a client certificate)." 11 60; then
-    WEBAUTHN=true
-  else
-    WEBAUTHN=false
-  fi
+  WEBAUTHN=true
+else
+  WEBAUTHN=false
 fi
 E_SIGNCOUNT="${E_SIGNCOUNT:-true}"
 
@@ -543,10 +512,6 @@ webauthn.signcount.check=${E_SIGNCOUNT}
 # Empty: the domain of the page on which the key is registered.
 # Keys registered for another domain no longer work after a change: set it before the first key is registered.
 webauthn.rpid=${E_RPID}
-
-# Database of an earlier plp-fido2 (phraselockWebAuthn.db, absolute path). Its users, keys and sessions are taken over
-# once at the next start; the file is only read. Can be empty again afterwards.
-webauthn.import=${WEBAUTHN_IMPORT}
 EOF
 # Not asked for; kept if present, otherwise the defaults bundled in the JAR apply.
 [[ -n "$E_CORE_URL"   ]] && echo "pl.core.url=${E_CORE_URL}"
@@ -622,22 +587,10 @@ EOF
 
 # Secure all config files — they contain credentials. The service user must
 # own the directory: it writes the SQLite databases and the CRL there.
-# plp-admin creates phraselock.db itself, readable for the service user only. The databases of
-# earlier versions are read once and stay as a backup; they hold private keys and tokens too.
-DB_FILES=()
-for F in phraselock.db users.db smartcard-users.db keepass-users.db peer-config.db; do
-  [[ -f "$INSTALL_DIR/$F" ]] && DB_FILES+=("$INSTALL_DIR/$F")
-done
+# plp-admin creates phraselock.db itself, readable for the service user only.
 chown -R "$SERVICE_USER:$SERVICE_USER" "$INSTALL_DIR"
-chmod 600 "$APP_PROPS" "$MQTT_PROPS" "$KEEPASS_PROPS" ${DB_FILES[@]+"${DB_FILES[@]}"}
-
-# ---------------------------------------------------------------------------
-# plp-fido2 is replaced (see the question above). Nothing is deleted.
-# ---------------------------------------------------------------------------
-if [[ "$STOP_FIDO2" == true ]]; then
-  systemctl stop    plp-fido2 2>/dev/null || true
-  systemctl disable plp-fido2 >/dev/null 2>&1 || true
-fi
+chmod 600 "$APP_PROPS" "$MQTT_PROPS" "$KEEPASS_PROPS"
+if [[ -f "$INSTALL_DIR/phraselock.db" ]]; then chmod 600 "$INSTALL_DIR/phraselock.db"; fi
 
 # ---------------------------------------------------------------------------
 # nginx include block
@@ -657,15 +610,9 @@ location /admin/ {
 EOF
 
   # FIDO2 login: public, no client certificate. The path must not be shortened to "/", otherwise
-  # /admin/ would be reachable below it. An include of plp-fido2 is taken over with its own
-  # path and the location of the demo pages (the old file is kept, nginx does not include it).
+  # /admin/ would be reachable below it. An existing file keeps its own path.
   WEBAUTHN_CONF="/etc/nginx/phraselock.d/plp-webauthn.conf"
-  OLD_NGINX_FIDO2="/etc/nginx/phraselock.d/plp-fido2.conf"
   if [[ "$WEBAUTHN" == true ]]; then
-    if [[ -f "$OLD_NGINX_FIDO2" ]]; then
-      mv "$OLD_NGINX_FIDO2" "/etc/nginx/phraselock.d/plp-fido2.orig_con_f"
-      cp "/etc/nginx/phraselock.d/plp-fido2.orig_con_f" "$WEBAUTHN_CONF"
-    fi
     if [[ -f "$WEBAUTHN_CONF" ]]; then
       sed -i -E "s|proxy_pass[[:space:]]+[^;]*;|proxy_pass          http://localhost:${PORT}/webauthn/;|" "$WEBAUTHN_CONF"
     else

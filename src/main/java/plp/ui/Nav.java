@@ -35,6 +35,7 @@ public class Nav
       Page.groupTitle("Tools"),
       nav().withClass("nav").with(
         item(Paths.KEEPASS_DEVICE, "device-mobile", "KeePass Devices", currentPath),
+        item(Paths.DATABASE,       "database",      "Database",        currentPath),
         button(Icon.of("key"), text("UUID Generator")).withType("button").withClass("row").withId("uuid-open")
       ),
       LoginHandler.isLoginRequired()

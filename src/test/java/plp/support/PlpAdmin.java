@@ -304,7 +304,7 @@ public final class PlpAdmin implements AutoCloseable
   /** The registration code of a person, null if there is none. */
   public String code(String userId) throws SQLException
   {
-    return value("SELECT reg_token FROM pending_users WHERE person_id = ?", userId);
+    return value("SELECT reg_token FROM users WHERE id = ?", userId);
   }
 
   public String newCode(String userId) throws SQLException

@@ -165,7 +165,7 @@ class AdministratorTest
 
     // the key works although webauthn.enabled=false; without it the token is the way back in
     Browser admin = signedIn();
-    String keyId = plp.value("SELECT c.id FROM credentials c JOIN pending_users p ON p.user_id = c.user_id WHERE p.person_id = ?", adminId);
+    String keyId = plp.value("SELECT id FROM credentials WHERE user_id = ?", adminId);
     admin.post(Paths.FIDO_KEY_DELETE, "id", keyId, "user", adminId);
     assertEquals(303, b.signIn(TOKEN).status());
     assertTrue(b.isSignedIn());
@@ -175,7 +175,8 @@ class AdministratorTest
   void tokenSessionEndsWhenTheTokenIsSwitchedOff() throws Exception
   {
     setAdmin(true);
-    String session = plp.value("SELECT id FROM admin_sessions WHERE user_id IS NULL");
+    String cookie  = plp.browser().signIn(TOKEN).header("Set-Cookie");
+    String session = cookie.substring(cookie.indexOf('=') + 1, cookie.indexOf(';'));
     plp.restart(setting(ConfigKeys.ADMIN_LOGIN_TOKEN, false));
     assertEquals(Paths.LOGIN, plp.browser().get(Paths.USER, "Cookie", "plp_admin_session=" + session).location());
     plp.restart();

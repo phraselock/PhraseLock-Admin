@@ -25,7 +25,7 @@ class StoreTest
   @BeforeAll
   static void open() throws Exception
   {
-    DBFactory.init(DbType.SQLITE.value, directory.resolve("test.db").toString(), "");
+    DBFactory.init(DbType.SQLITE.value, directory.resolve("test.db").toString());
     SmartCardUserStore.getInstance().upsert(0, "Anna", "anna", "anna@example.com", "example.com");
     SmartCardCertStore.getInstance().add(SERIAL, "anna", "anna@example.com", new Date(), "key", "cert", "guid");
   }

@@ -20,23 +20,20 @@ import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 
-/**
- * The database as a SQLite file. All SQL of plp-admin is here, in db/phraselock.sql (tables) and in DBImport (reads the
- * databases of earlier versions).
- */
+/** The database as a SQLite file. All SQL of plp-admin is here and in db/phraselock.sql (tables). */
 public final class DBSqlite implements DB
 {
   private static final int    BUSY_TIMEOUT_MS    = 5000;
   private static final String DB_NAME            = "phraselock.db";
   private static final String SCHEMA             = "/db/phraselock.sql";
-  private static final int    CURRENT_DB_VERSION = 4;
+  private static final int    CURRENT_DB_VERSION = 8;
 
   static final DateTimeFormatter FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
   private final Path dbPath;
 
-  /** Opens the file, creates or migrates the tables and takes over earlier databases; all of it or nothing. */
-  DBSqlite(String dbFile, String fido2DbFile)
+  /** Opens the file, creates or migrates the tables; all of it or nothing. */
+  DBSqlite(String dbFile)
   {
     Path own = ownPath();
     dbPath = dbFile.isBlank() ? own : Path.of(dbFile.trim()).toAbsolutePath();
@@ -60,7 +57,6 @@ public final class DBSqlite implements DB
         if (version == 0) createTables(conn);
         else              migrate(conn, version);
         try (Statement st = conn.createStatement()) { st.execute("PRAGMA user_version = " + CURRENT_DB_VERSION); }
-        DBImport.run(conn, fido2DbFile);
         conn.commit();
       }
     }
@@ -128,9 +124,55 @@ public final class DBSqlite implements DB
             changed_at  TEXT NOT NULL
           )
           """);
+        case 4 ->   // session ids are stored as a hash: sign in again
+        {
+          update(conn, "DELETE FROM sessions");
+          update(conn, "DELETE FROM admin_sessions");
+        }
+        case 5 -> update(conn, "DROP TABLE smartcard_tokens");   // in the memory, see SmartCardTokenStore
+        case 6 -> update(conn, "DROP TABLE imported");           // databases of earlier versions are not taken over any more
+        case 7 -> mergePendingUsers(conn);
         default -> throw new SQLException("no migration from version " + v);
       }
     }
+  }
+
+  /** The WebAuthn user ID and the registration code move to users, the keys refer to users.id. FIDO sessions are in the memory, see SessionDao. */
+  private static void mergePendingUsers(Connection conn) throws SQLException
+  {
+    update(conn, "ALTER TABLE users ADD COLUMN webauthn_id TEXT");
+    update(conn, "ALTER TABLE users ADD COLUMN reg_token TEXT");
+    update(conn, "CREATE UNIQUE INDEX users_idx01 ON users (webauthn_id)");
+    update(conn, """
+      UPDATE users SET webauthn_id = p.user_id, reg_token = CASE WHEN p.used = 0 AND p.reg_token <> '' THEN p.reg_token END
+      FROM pending_users p WHERE p.person_id = users.id
+      """);
+    update(conn, "ALTER TABLE credentials RENAME TO credentials_old");
+    update(conn, """
+      CREATE TABLE credentials (
+        id                INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id           INTEGER NOT NULL REFERENCES users (id) ON DELETE RESTRICT,
+        display_name      TEXT DEFAULT NULL,
+        domain            TEXT DEFAULT NULL,
+        credential_id     TEXT NOT NULL UNIQUE,
+        credential_Record TEXT DEFAULT NULL,
+        public_key        TEXT DEFAULT NULL,
+        signature_counter INTEGER DEFAULT 0,
+        discoverable      INTEGER DEFAULT 0,
+        created_at        INTEGER DEFAULT (unixepoch()),
+        authenticator     TEXT DEFAULT NULL
+      )
+      """);
+    update(conn, """
+      INSERT INTO credentials
+      SELECT c.id, p.person_id, c.display_name, c.domain, c.credential_id, c.credential_Record, c.public_key, c.signature_counter,
+             c.discoverable, c.created_at, c.authenticator
+      FROM credentials_old c JOIN pending_users p ON p.user_id = c.user_id
+      """);
+    update(conn, "DROP TABLE credentials_old");
+    update(conn, "CREATE INDEX credentials_idx01 ON credentials (user_id)");
+    update(conn, "DROP TABLE sessions");
+    update(conn, "DROP TABLE pending_users");
   }
 
   private static int version(Connection conn) throws SQLException
@@ -311,8 +353,7 @@ public final class DBSqlite implements DB
       FROM users u
       LEFT JOIN (SELECT user_id, COUNT(*) AS n FROM smartcard_users GROUP BY user_id) s ON s.user_id = u.id
       LEFT JOIN (SELECT user_id, COUNT(*) AS n FROM keepass_users   GROUP BY user_id) k ON k.user_id = u.id
-      LEFT JOIN (SELECT p.person_id, COUNT(*) AS n FROM credentials c JOIN pending_users p ON p.user_id = c.user_id
-                 GROUP BY p.person_id) f ON f.person_id = u.id
+      LEFT JOIN (SELECT user_id, COUNT(*) AS n FROM credentials     GROUP BY user_id) f ON f.user_id = u.id
       WHERE (? = 1 OR u.archived_at IS NULL) AND CONTAINS_TEXT(u.name || ' ' || COALESCE(u.email, ''), ?)
       ORDER BY u.name COLLATE NOCASE, u.id LIMIT ?
       """, archived ? 1 : 0, search, limit);
@@ -342,7 +383,7 @@ public final class DBSqlite implements DB
     return first(rs -> new UserStore.References(rs.getInt(1), rs.getInt(2), rs.getInt(3)), """
       SELECT (SELECT COUNT(*) FROM smartcard_users WHERE user_id = ?),
              (SELECT COUNT(*) FROM keepass_users   WHERE user_id = ?),
-             (SELECT COUNT(*) FROM credentials c JOIN pending_users p ON p.user_id = c.user_id WHERE p.person_id = ?)
+             (SELECT COUNT(*) FROM credentials     WHERE user_id = ?)
       """, userId, userId, userId);
   }
 
@@ -365,9 +406,7 @@ public final class DBSqlite implements DB
     try (Connection conn = open())
     {
       conn.setAutoCommit(false);
-      boolean ok = update(conn, "UPDATE users SET archived_at = ? WHERE id = ? AND archived_at IS NULL", now(), id);
-      update(conn, "UPDATE pending_users SET reg_token = '', used = 1 WHERE person_id = ? AND used = 0", id);
-      update(conn, "DELETE FROM sessions WHERE user_id IN (SELECT user_id FROM pending_users WHERE person_id = ?)", id);
+      boolean ok = update(conn, "UPDATE users SET archived_at = ?, reg_token = NULL WHERE id = ? AND archived_at IS NULL", now(), id);
       update(conn, "DELETE FROM admin_sessions WHERE user_id = ?", id);
       conn.commit();
       return ok;
@@ -575,46 +614,6 @@ public final class DBSqlite implements DB
     update("VACUUM");
   }
 
-  // ── Tokens of the SmartCard QR codes ──────────────────────────────────────
-
-  @Override
-  public void replaceSmartCardToken(String token, String serialHex, long now, long expiresAt) throws SQLException
-  {
-    try (Connection conn = open())
-    {
-      conn.setAutoCommit(false);
-      update(conn, """
-        DELETE FROM smartcard_tokens WHERE expires_at < ? OR serial_hex IN (
-          SELECT serial_hex FROM smartcard_certs
-          WHERE smartcard_id = (SELECT smartcard_id FROM smartcard_certs WHERE serial_hex = ?))
-        """, now, serialHex);
-      update(conn, "INSERT INTO smartcard_tokens (token, serial_hex, created_at, expires_at) VALUES (?, ?, ?, ?)",
-        token, serialHex, now, expiresAt);
-      conn.commit();
-    }
-  }
-
-  @Override
-  public SmartCardToken findSmartCardToken(String token) throws SQLException
-  {
-    return first(rs ->
-      {
-        long    used   = rs.getLong(4);
-        boolean unused = rs.wasNull();   // refers to the last column that was read
-        return new SmartCardToken(rs.getString(1), rs.getString(2), rs.getLong(3), unused ? null : used);
-      }, """
-      SELECT s.username, t.serial_hex, t.expires_at, t.used_at FROM smartcard_tokens t
-      JOIN smartcard_certs c ON c.serial_hex = t.serial_hex JOIN smartcard_users s ON s.id = c.smartcard_id
-      WHERE t.token = ?
-      """, token);
-  }
-
-  @Override
-  public void markSmartCardTokenUsed(String token, long now) throws SQLException
-  {
-    update("UPDATE smartcard_tokens SET used_at = ? WHERE token = ?", now, token);
-  }
-
   // ── Certificates of the phones and PCs for the MQTT broker ────────────────
 
   @Override
@@ -727,21 +726,20 @@ public final class DBSqlite implements DB
   // ── FIDO: WebAuthn user ID and registration code ──────────────────────────
 
   private static final String PENDING =
-    "SELECT u.id, u.name, u.email, u.archived_at, p.user_id, COALESCE(p.reg_token, '') AS reg_token, COALESCE(p.used, 1) AS used, " +
-    "       (SELECT COUNT(*) FROM credentials c WHERE c.user_id = p.user_id) AS key_count, COUNT(*) OVER () AS total " +
-    "FROM users u LEFT JOIN pending_users p ON p.person_id = u.id ";
+    "SELECT u.id, u.name, u.email, u.archived_at, u.webauthn_id, u.reg_token, " +
+    "       (SELECT COUNT(*) FROM credentials c WHERE c.user_id = u.id) AS key_count, COUNT(*) OVER () AS total FROM users u ";
 
   private static PendingUserDao.PendingUser pendingUser(ResultSet rs) throws SQLException
   {
-    return new PendingUserDao.PendingUser(rs.getInt("id"), rs.getString("name"), nullToEmpty(rs.getString("email")), rs.getString("user_id"),
-                                          rs.getString("reg_token"), rs.getInt("used") != 0, rs.getInt("key_count"), rs.getString("archived_at"));
+    return new PendingUserDao.PendingUser(rs.getInt("id"), rs.getString("name"), nullToEmpty(rs.getString("email")), rs.getString("webauthn_id"),
+                                          nullToEmpty(rs.getString("reg_token")), rs.getInt("key_count"), rs.getString("archived_at"));
   }
 
   @Override
   public Found<PendingUserDao.PendingUser> searchPendingUsers(String search, int limit) throws SQLException
   {
     return search(DBSqlite::pendingUser, PENDING +
-      "WHERE u.archived_at IS NULL AND CONTAINS_TEXT(u.name || ' ' || COALESCE(u.email, '') || ' ' || COALESCE(p.reg_token, ''), ?) " +
+      "WHERE u.archived_at IS NULL AND CONTAINS_TEXT(u.name || ' ' || COALESCE(u.email, '') || ' ' || COALESCE(u.reg_token, ''), ?) " +
       "ORDER BY u.name COLLATE NOCASE, u.id LIMIT ?", search, limit);
   }
 
@@ -760,30 +758,20 @@ public final class DBSqlite implements DB
   @Override
   public boolean setRegToken(int userId, String webAuthnUserId, String token) throws SQLException
   {
-    return update("""
-      INSERT INTO pending_users (person_id, user_id, reg_token, used)
-      SELECT id, ?, ?, 0 FROM users WHERE id = ? AND email IS NOT NULL AND archived_at IS NULL
-      ON CONFLICT (person_id) DO UPDATE SET reg_token = excluded.reg_token, used = 0, created_at = unixepoch()
-      """, webAuthnUserId, token, userId);
+    return update("UPDATE users SET webauthn_id = COALESCE(webauthn_id, ?), reg_token = ? WHERE id = ? AND email IS NOT NULL AND archived_at IS NULL",
+      webAuthnUserId, token, userId);
   }
 
   @Override
   public void deleteRegToken(int userId) throws SQLException
   {
-    update("UPDATE pending_users SET reg_token = '', used = 1 WHERE person_id = ?", userId);
+    update("UPDATE users SET reg_token = NULL WHERE id = ?", userId);
   }
 
   @Override
   public boolean isValidRegToken(String email, String token) throws SQLException
   {
-    return first(ID, "SELECT p.id FROM pending_users p JOIN users u ON u.id = p.person_id " +
-      "WHERE u.email = ? AND u.archived_at IS NULL AND p.reg_token = ? AND p.used = 0", email, token) != null;
-  }
-
-  @Override
-  public void markRegTokenUsed(String email) throws SQLException
-  {
-    update("UPDATE pending_users SET used = 1 WHERE person_id = (SELECT id FROM users WHERE email = ?)", email);
+    return first(ID, "SELECT id FROM users WHERE email = ? AND archived_at IS NULL AND reg_token = ?", email, token) != null;
   }
 
   // ── FIDO: registered keys ─────────────────────────────────────────────────
@@ -792,25 +780,27 @@ public final class DBSqlite implements DB
   public void addCredential(String webAuthnUserId, String displayName, String domain, String credentialId, String credentialRecord,
                             String publicKey, long signCounter, String authenticator) throws SQLException
   {
-    update("""
+    boolean ok = update("""
       INSERT INTO credentials (user_id, display_name, domain, credential_id, credential_Record, public_key, signature_counter, authenticator)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-      """, webAuthnUserId, displayName, domain, credentialId, credentialRecord, publicKey, signCounter, authenticator);
+      SELECT id, ?, ?, ?, ?, ?, ?, ? FROM users WHERE webauthn_id = ?
+      """, displayName, domain, credentialId, credentialRecord, publicKey, signCounter, authenticator, webAuthnUserId);
+    if (!ok) throw new SQLException("no person with the WebAuthn user ID " + webAuthnUserId);
   }
 
   @Override
   public List<CredentialDao.CredentialSummary> findCredentials(String webAuthnUserId) throws SQLException
   {
     return list(rs -> new CredentialDao.CredentialSummary(rs.getInt(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getLong(5), rs.getString(6)),
-      "SELECT id, credential_id, display_name, domain, created_at, authenticator FROM credentials WHERE user_id = ? ORDER BY id", webAuthnUserId);
+      "SELECT id, credential_id, display_name, domain, created_at, authenticator FROM credentials " +
+      "WHERE user_id = (SELECT id FROM users WHERE webauthn_id = ?) ORDER BY id", webAuthnUserId);
   }
 
   @Override
   public CredentialDao.StoredCredential findCredential(String credentialId) throws SQLException
   {
     return first(rs -> new CredentialDao.StoredCredential(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getLong(5)), """
-      SELECT c.user_id, c.credential_id, c.public_key, c.credential_Record, c.signature_counter FROM credentials c
-      JOIN pending_users p ON p.user_id = c.user_id JOIN users u ON u.id = p.person_id
+      SELECT u.webauthn_id, c.credential_id, c.public_key, c.credential_Record, c.signature_counter FROM credentials c
+      JOIN users u ON u.id = c.user_id
       WHERE c.credential_id = ? AND u.archived_at IS NULL
       """, credentialId);
   }
@@ -819,9 +809,9 @@ public final class DBSqlite implements DB
   public CredentialDao.UserInfo findUserInfo(String webAuthnUserId) throws SQLException
   {
     return first(rs -> new CredentialDao.UserInfo(rs.getString(1), rs.getString(2), rs.getString(3)), """
-      SELECT p.user_id, lower(u.email),
-             (SELECT c.display_name FROM credentials c WHERE c.user_id = p.user_id ORDER BY c.id DESC LIMIT 1)
-      FROM pending_users p JOIN users u ON u.id = p.person_id WHERE p.user_id = ? AND u.archived_at IS NULL
+      SELECT u.webauthn_id, lower(u.email),
+             (SELECT c.display_name FROM credentials c WHERE c.user_id = u.id ORDER BY c.id DESC LIMIT 1)
+      FROM users u WHERE u.webauthn_id = ? AND u.archived_at IS NULL
       """, webAuthnUserId);
   }
 
@@ -843,33 +833,13 @@ public final class DBSqlite implements DB
     update("DELETE FROM credentials WHERE id = ?", id);
   }
 
-  // ── FIDO: login sessions ──────────────────────────────────────────────────
-
-  @Override
-  public void addSession(String sessionId, String webAuthnUserId) throws SQLException
-  {
-    update("INSERT INTO sessions (id, user_id) VALUES (?, ?)", sessionId, webAuthnUserId);
-  }
-
-  @Override
-  public String findSessionUserId(String sessionId) throws SQLException
-  {
-    return first(rs -> rs.getString(1), "SELECT user_id FROM sessions WHERE id = ?", sessionId);
-  }
-
-  @Override
-  public void deleteSession(String sessionId) throws SQLException
-  {
-    update("DELETE FROM sessions WHERE id = ?", sessionId);
-  }
-
   // ── Admin UI: administrators and their sessions ───────────────────────────
 
   @Override
   public boolean hasAdminKey() throws SQLException
   {
     return first(ID, """
-      SELECT u.id FROM users u JOIN pending_users p ON p.person_id = u.id JOIN credentials c ON c.user_id = p.user_id
+      SELECT u.id FROM users u JOIN credentials c ON c.user_id = u.id
       WHERE u.admin = 1 AND u.archived_at IS NULL LIMIT 1
       """) != null;
   }
@@ -877,34 +847,81 @@ public final class DBSqlite implements DB
   @Override
   public Integer findAdminId(String webAuthnUserId) throws SQLException
   {
-    return first(ID, "SELECT u.id FROM users u JOIN pending_users p ON p.person_id = u.id " +
-      "WHERE p.user_id = ? AND u.admin = 1 AND u.archived_at IS NULL", webAuthnUserId);
+    return first(ID, "SELECT id FROM users WHERE webauthn_id = ? AND admin = 1 AND archived_at IS NULL", webAuthnUserId);
   }
 
   @Override
-  public void addAdminSession(String sessionId, Integer userId, long now, long expiresAt) throws SQLException
+  public void addAdminSession(String sessionHash, Integer userId, long now, long expiresAt) throws SQLException
   {
     try (Connection conn = open())
     {
       conn.setAutoCommit(false);
       update(conn, "DELETE FROM admin_sessions WHERE expires_at <= ?", now);
-      update(conn, "INSERT INTO admin_sessions (id, user_id, expires_at) VALUES (?, ?, ?)", sessionId, userId, expiresAt);
+      update(conn, "INSERT INTO admin_sessions (id, user_id, expires_at) VALUES (?, ?, ?)", sessionHash, userId, expiresAt);
       conn.commit();
     }
   }
 
   @Override
-  public AdminSessionDao.Session findAdminSession(String sessionId, long now) throws SQLException
+  public AdminSessionDao.Session findAdminSession(String sessionHash, long now) throws SQLException
   {
     return first(rs -> new AdminSessionDao.Session((Integer) rs.getObject(1)), """
       SELECT s.user_id FROM admin_sessions s LEFT JOIN users u ON u.id = s.user_id
       WHERE s.id = ? AND s.expires_at > ? AND (s.user_id IS NULL OR u.admin = 1 AND u.archived_at IS NULL)
-      """, sessionId, now);
+      """, sessionHash, now);
   }
 
   @Override
-  public void deleteAdminSession(String sessionId) throws SQLException
+  public void deleteAdminSession(String sessionHash) throws SQLException
   {
-    update("DELETE FROM admin_sessions WHERE id = ?", sessionId);
+    update("DELETE FROM admin_sessions WHERE id = ?", sessionHash);
+  }
+
+  // ── The database itself ───────────────────────────────────────────────────
+
+  @Override
+  public DatabaseStore.Info info() throws SQLException
+  {
+    try (Connection conn = open()) { return new DatabaseStore.Info(dbPath.toString(), Files.size(dbPath), version(conn)); }
+    catch (IOException e) { throw new SQLException(e); }
+  }
+
+  @Override
+  public List<DatabaseStore.Table> tables() throws SQLException
+  {
+    List<DatabaseStore.Table> tables = new ArrayList<>();
+    for (String name : list(rs -> rs.getString(1), "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite!_%' ESCAPE '!' ORDER BY name"))
+    {
+      List<String> unique = list(rs -> rs.getString(1), """
+        SELECT MIN(c.name) FROM pragma_index_list(?) i, pragma_index_info(i.name) c WHERE i."unique" = 1 GROUP BY i.name HAVING COUNT(*) = 1
+        """, name);
+      tables.add(new DatabaseStore.Table(name, first(ID, "SELECT COUNT(*) FROM " + quoted(name)),
+        list(rs -> new DatabaseStore.Column(rs.getString(1), rs.getString(2), rs.getInt(4) > 0, rs.getInt(3) != 0, unique.contains(rs.getString(1))),
+          "SELECT name, type, \"notnull\", pk FROM pragma_table_info(?) ORDER BY cid", name),
+        list(rs -> new DatabaseStore.Reference(name, rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4)),
+          "SELECT \"from\", \"table\", \"to\", on_delete FROM pragma_foreign_key_list(?) ORDER BY id", name)));
+    }
+    return tables;
+  }
+
+  @Override
+  public Found<List<String>> rows(DatabaseStore.Table table, DatabaseStore.Column filter, String value, int offset, int limit) throws SQLException
+  {
+    String   from   = " FROM " + quoted(table.name()) + (filter == null ? "" : " WHERE " + quoted(filter.name()) + " = ?");
+    Object[] params = filter == null ? new Object[0] : new Object[]{ value };
+    int      total  = first(ID, "SELECT COUNT(*)" + from, params);
+    List<List<String>> rows = limit == 0 ? List.of() : list(rs ->
+    {
+      List<String> row = new ArrayList<>();
+      for (DatabaseStore.Column c : table.columns()) row.add(rs.getString(c.name()));
+      return row;
+    }, "SELECT *" + from + " ORDER BY rowid LIMIT " + limit + " OFFSET " + offset, params);
+    return new Found<>(rows, total);
+  }
+
+  /** Name of a table or column in a statement. */
+  private static String quoted(String name)
+  {
+    return '"' + name.replace("\"", "\"\"") + '"';
   }
 }

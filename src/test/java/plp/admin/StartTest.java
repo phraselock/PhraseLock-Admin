@@ -7,6 +7,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import plp.config.ConfigKeys;
 import plp.config.Paths;
+import plp.support.FidoKey;
 import plp.support.PlpAdmin;
 
 import java.io.InputStream;
@@ -25,6 +26,7 @@ import java.util.TreeSet;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static plp.support.Html.assertContains;
@@ -64,7 +66,6 @@ class StartTest
   {
     assertRefused("expected: sqlite", setting(ConfigKeys.DB_TYPE, "postgres"));
     assertRefused("missing does not exist", setting(ConfigKeys.DB_FILE, plp.file("missing").resolve("x.db")));
-    assertRefused("does not exist", setting(ConfigKeys.WEBAUTHN_IMPORT, plp.file("missing.db")));
   }
 
   @Test
@@ -120,20 +121,18 @@ class StartTest
   // ── Migration ─────────────────────────────────────────────────────────────
 
   @ParameterizedTest
-  @ValueSource(ints = {1, 2, 3})
+  @ValueSource(ints = {1, 2, 3, 4, 5, 6, 7})
   void migratedDatabaseIsLikeANewOne(int version) throws Exception
   {
-    String schema;
-    try (InputStream in = StartTest.class.getResourceAsStream(EARLIER_VERSION.formatted(version)))
-    {
-      schema = new String(in.readAllBytes(), StandardCharsets.UTF_8);
-    }
-    for (String sql : schema.split("(?m)^;\\s*$")) plp.update(sql);
+    for (String sql : schema(version).split("(?m)^;\\s*$")) plp.update(sql);
     plp.update("INSERT INTO users (name, email, created_at, updated_at) VALUES ('Anna', 'anna@example.com', '2026', '2026')");
+    plp.update("INSERT INTO smartcard_users (name, username, email, created_at, updated_at) VALUES ('Anna', 'anna', '', '2026', '2026')");
+    plp.update("INSERT INTO smartcard_certs (serial_hex, smartcard_id, upn, issued_at, not_after) VALUES ('01', 1, 'anna@example.com', '2026', '2028')");
+    if (version < 6) plp.update("INSERT INTO smartcard_tokens (token, serial_hex, created_at, expires_at) VALUES ('token', '01', 0, 0)");
     plp.update("PRAGMA user_version = " + version);
     plp.start();
 
-    assertContains(plp.log(), "Migration from version " + version + " to " + (version + 1), "Migration from version 3 to 4");
+    assertContains(plp.log(), "Migration from version " + version + " to " + (version + 1), "Migration from version 7 to 8");
     assertEquals(List.of(List.of("Anna", "anna@example.com", "0")), plp.sql("SELECT name, email, admin FROM users"));
     try (PlpAdmin fresh = PlpAdmin.started())
     {
@@ -142,11 +141,56 @@ class StartTest
     }
   }
 
+  /** Until version 7 the user ID of the FIDO keys and the registration code were in the table pending_users. */
+  @Test
+  void keyOfAnEarlierVersionStillWorks() throws Exception
+  {
+    plp.start();
+    String id = plp.createUser("Anna", "anna@example.com");
+    FidoKey key = plp.registerKey(id, "anna@example.com");
+    String userId = plp.value("SELECT webauthn_id FROM users WHERE id = ?", id);
+    List<String> k = plp.sql("SELECT domain, credential_id, credential_Record, public_key, signature_counter FROM credentials").get(0);
+    plp.stop();
+
+    // the same key in a database of version 7; there the ids of the tables differ
+    Files.delete(plp.database());
+    for (String sql : schema(7).split("(?m)^;\\s*$")) plp.update(sql);
+    plp.update("INSERT INTO users (id, name, email, created_at, updated_at, admin) VALUES (5, 'Bert', 'bert@example.com', '2026', '2026', 0), (7, 'Anna', 'anna@example.com', '2026', '2026', 1)");
+    plp.update("INSERT INTO pending_users (person_id, user_id, reg_token, used) VALUES (7, ?, 'USEDCODE', 1), (5, 'ab', 'OPENCODE', 0)", userId);
+    plp.update("INSERT INTO credentials (id, user_id, display_name, domain, credential_id, credential_Record, public_key, signature_counter) VALUES (9, ?, 'Key', ?, ?, ?, ?, ?)",
+      userId, k.get(0), k.get(1), k.get(2), k.get(3), k.get(4));
+    plp.update("INSERT INTO sessions (id, user_id) VALUES ('x', ?)", userId);
+    plp.update("PRAGMA user_version = 7");
+    plp.start();
+
+    assertEquals(List.of(List.of("9", "7", "Key")), plp.sql("SELECT id, user_id, display_name FROM credentials"));
+    assertEquals(List.of(), plp.sql("PRAGMA foreign_key_check"));
+    assertNull(plp.code("7"), "a used code is not taken over");
+    assertEquals("OPENCODE", plp.code("5"));
+    assertEquals(200, FidoKey.startRegistration(plp.browser(), "bert@example.com", "OPENCODE").status());
+    assertEquals(200, key.login(plp.browser()).status());
+    assertEquals(200, key.adminLogin(plp.browser()).status());
+    plp.newCode("7");
+    assertEquals(userId, plp.value("SELECT webauthn_id FROM users WHERE id = 7"), "a new code keeps the user ID");
+  }
+
+  private static String schema(int version) throws Exception
+  {
+    try (InputStream in = StartTest.class.getResourceAsStream(EARLIER_VERSION.formatted(version)))
+    {
+      return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+    }
+  }
+
   private static Map<String, List<List<String>>> columns(PlpAdmin plp) throws Exception
   {
     Map<String, List<List<String>>> result = new TreeMap<>();
     for (List<String> table : plp.sql("SELECT name FROM sqlite_master WHERE type = 'table'"))
+    {
       result.put(table.get(0), plp.sql("SELECT name, type, \"notnull\", dflt_value, pk FROM pragma_table_info(?)", table.get(0)));
+      result.put(table.get(0) + " references", plp.sql("SELECT \"from\", \"table\", \"to\", on_delete FROM pragma_foreign_key_list(?) ORDER BY 1", table.get(0)));
+      result.put(table.get(0) + " indexes", plp.sql("SELECT i.\"unique\", c.name FROM pragma_index_list(?) i, pragma_index_info(i.name) c ORDER BY 2, 1", table.get(0)));
+    }
     assertTrue(result.containsKey("users"));
     return result;
   }

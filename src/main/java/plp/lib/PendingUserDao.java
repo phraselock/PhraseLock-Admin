@@ -16,9 +16,9 @@ public final class PendingUserDao
   private static final String TOKEN_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
   private static final SecureRandom RNG   = new SecureRandom();
 
-  /** id: person (UserStore). userId is null, used true and regToken empty as long as there was no code. */
+  /** id: person (UserStore). userId is null as long as there was no code. regToken: the open code, empty if there is none. */
   public record PendingUser(int id, String name, String email, String userId, String regToken,
-                            boolean used, int keyCount, String archivedAt)
+                            int keyCount, String archivedAt)
   {
     public boolean archived() { return archivedAt != null; }
   }
@@ -63,12 +63,6 @@ public final class PendingUserDao
   {
     try { return db().isValidRegToken(email.trim(), token.trim().toUpperCase()); }
     catch (SQLException e) { Log.e("[PendingUserDao] isValidToken: " + e.getMessage()); return false; }
-  }
-
-  public static void markUsed(String email)
-  {
-    try { db().markRegTokenUsed(email.trim()); }
-    catch (SQLException e) { Log.e("[PendingUserDao] markUsed: " + e.getMessage()); }
   }
 
   private static String generateToken()

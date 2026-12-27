@@ -111,7 +111,13 @@ public class UserStore
    */
   public boolean archive(int id)
   {
-    try { return db().archiveUser(id); }
+    try
+    {
+      PendingUserDao.PendingUser fido = PendingUserDao.findById(id);
+      boolean ok = db().archiveUser(id);
+      if (ok && fido != null && fido.userId() != null) SessionDao.deleteByUserId(fido.userId());
+      return ok;
+    }
     catch (SQLException e) { Log.e("[UserStore] archive: " + e.getMessage()); return false; }
   }
 

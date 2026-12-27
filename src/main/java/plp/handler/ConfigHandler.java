@@ -239,9 +239,6 @@ public class ConfigHandler
     String rpId = p.getProperty(ConfigKeys.WEBAUTHN_RPID, "").trim();
     if (!rpId.isEmpty() && !rpId.matches(DOMAIN))
       w.add(ConfigKeys.WEBAUTHN_RPID + ": enter only the domain, without https://, port and path");
-    String imp = p.getProperty(ConfigKeys.WEBAUTHN_IMPORT, "").trim();
-    if (!imp.isEmpty() && !Files.exists(Path.of(imp)))
-      w.add(ConfigKeys.WEBAUTHN_IMPORT + ": " + imp + " does not exist. The service will not start with this path unless the data has already been taken over.");
 
     String db = p.getProperty(ConfigKeys.DB_FILE, "").trim();
     if (!db.isEmpty() && !Path.of(db).isAbsolute())
