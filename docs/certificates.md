@@ -2,6 +2,7 @@
 
 One page for all certificates of a PhraseLock installation: the server (PLPServer from PhraseLock-Bridge with
 plp-admin), the optional proxy and the optional SmartCard logon. It describes the current state.
+Whoever wants to run it on another system or without plp-admin: see [Replacing plp-admin](#replacing-plp-admin).
 
 `<domain>` is the public name of the server, `<proxy>` that of the proxy.
 
@@ -82,7 +83,7 @@ The scripts of the areas 2 to 4 belong to [PhraseLock-Bridge](https://github.com
 | 4 | frpc certificate and key | server: `/etc/frp/certs/` | frpc, copied by hand from the proxy |
 | 5 | **root key** | not on the server, keep it offline | `ca-create-intermediate.sh` |
 | 5 | intermediate certificate and **key** | `ADMIN/certs/CA/smartcard/` (`ca.cert`, `ca.key`, `ca.chain`) | plp-admin |
-| 5 | card certificates and **their keys** | `phraselock.db`, table `smartcard_certs` | plp-admin |
+| 5 | card certificates and **their keys** | `phraselock.db`, table `smartcard_certs`, encrypted if a password is set on the page **SmartCard Key Encryption** | plp-admin |
 | 5 | revocation list | `card.crl.file` and the same name with `.pem` | domain controller, Windows |
 
 The CA folder of area 4, and those of the areas 2 and 3 on servers installed with v0.3.0 or earlier, also hold the CA key a second
@@ -261,6 +262,193 @@ openssl verify -CAfile /opt/phraselock/pki-scripts/clients-mqtt/CA/ca.intermedia
 ```
 
 Subject and issuer are the same: a CA without anything above it. They differ: signed by the CA named as issuer.
+
+## Replacing plp-admin
+
+Everything can be moved to another system, and plp-admin can be replaced by a program of its own. CAs, server and client certificates
+come from scripts that only need `openssl`, nginx and Mosquitto are configured with ordinary files. This section describes what
+plp-admin itself does with certificates and keys. The examples do the same with `openssl` 3 or later.
+
+Not described here: the KeePass sync over MQTT (`plp.processor`) and the FIDO2 login (see the [README](../README.md#fido2-login-passkeys)).
+A replacement needs them only if they are used.
+
+### What has to be moved
+
+| What | From | Needed for |
+|---|---|---|
+| MQTT root and intermediate, with the key of the intermediate | `PKI/clients-mqtt/CA` | phones and PCs keep their certificates |
+| API root and intermediate, with the key of the intermediate | `PKI/clients-api/CA` | PCs keep their `.p12` |
+| SmartCard CA with its key, `ca-chain.pem` | `ADMIN/certs/CA/smartcard` | cards stay valid |
+| root keys | wherever they were put | renewing the intermediates |
+| scripts and `pki.conf.txt` | `PKI`, `scripts/smartcard` | new certificates |
+| broker configuration and passwords | `/etc/mosquitto` | the broker |
+| `pl.core.jwt`, `pl.core.url` and the public key next to them | `ADMIN/application.properties` | checking the pairing |
+| tables `smartcard_users`, `smartcard_certs` | `phraselock.db` | the revocation list; delivering a card to another phone |
+| table `device_certs` | `phraselock.db` | only the list of the issued certificates |
+
+If the name of the server or the port changes, the phones and PCs have to be set up again.
+
+### Requests of the phones and PCs
+
+The devices send `POST /api/mqtt/v1/validate/<type>` with JSON. All values are texts. A refused request also has
+status 200, `valid` tells the difference.
+
+| `<type>` | From | nginx asks for a client certificate |
+|---|---|---|
+| `clientcert` | Windows, Mac | yes |
+| `clientcertios`, also `clientcertmd` | iOS | no, except for `clientcertmd` |
+| `clientcertand` | Android | no |
+| `smartcard` | iOS, Android | no |
+
+| Field | Content |
+|---|---|
+| `devId`, `qrc` | pairing data, always required |
+| `os` | `win`, `apple` (Mac), `ios` or `android`; required, except for `smartcard` |
+| `port` | port of the broker, selects the CA (`mqtt_<port>`); required, except for `smartcard` |
+| `tls` | name of the broker; must not be empty except for `smartcard`, plp-admin does not use it |
+| `defaultMode` | `0` or something else, selects the OID in the certificate, see below |
+| `oidExt` | only iOS: end of the OID, `0` if it is missing |
+| `pubpemb64` | only Windows and Android: public key as PEM, in Base64 |
+| `token` | only `smartcard`: from the QR code |
+| `asXML` | `1`: the answer is `<root><valid>1</valid>…</root>` instead of JSON |
+
+**First the pairing is checked:** `POST <pl.core.url>/api/plp/v1/validate/licverify/` with `{"devId":"…","qrc":"…"}` and the header
+`Authorization: Bearer <pl.core.jwt>`. Only the answer `"valid":"1"` counts. Never leave this out: it is what protects the requests that
+come without a client certificate.
+
+| Answer to | Fields |
+|---|---|
+| Windows, Android | `valid` = `1`, `certb64` (certificate as PEM, in Base64), `serialnr` (hex), `ccrt` = `0` |
+| Mac, iOS | `valid` = `1`, `crt` (PKCS#12 in hex), `pwd` (its password, new for each request), `ccrt` = `0` |
+| `smartcard` | the same as for iOS, and `upn` |
+| refused | `valid` = `0` |
+
+The QR code of a SmartCard contains `{"smartcard":{"token":"…","upn":"…","guid":"…"}}`. The token is a random text that plp-admin has stored
+for one certificate with an end time.
+
+### Certificates for phones and PCs
+
+| | Windows, Android | Mac, iOS |
+|---|---|---|
+| Key | from the device, P-256 | created by plp-admin, P-256; not kept |
+| Subject | `CN=com.phraselock.clientcert` | see the example, `CN` ends with `.c` or `.d` |
+| Valid | 10 years | 20 years |
+
+Both: serial number random, signed with ECDSA and SHA-256, `CA:FALSE`, `digitalSignature`, and two purposes: `clientAuth` and an
+OID of PhraseLock. **The devices find their certificate by this OID**, a wrong one means no connection:
+
+| `defaultMode` | OID | `CN` for Mac, iOS |
+|---|---|---|
+| `0` | `1.3.6.1.4.1.59269.100.12` | `com.phraselock.cc.c` |
+| anything else | `1.3.6.1.4.1.59269.100.13` | `com.phraselock.cc.d` |
+| anything else, request `clientcertios` | `1.3.6.1.4.1.59269.100.1.<oidExt>` | `com.phraselock.cc.d` |
+
+The broker does not look at subject and OID, only at the CA.
+
+```bash
+# Windows, Android: device.pub is the public key from pubpemb64
+CA=ca.intermediate.mqtt_8883
+OID=1.3.6.1.4.1.59269.100.12
+
+cat > device.cnf <<EOF
+basicConstraints = CA:FALSE
+keyUsage = digitalSignature
+extendedKeyUsage = clientAuth,$OID
+EOF
+openssl x509 -new -force_pubkey device.pub -subj "/CN=com.phraselock.clientcert" -set_serial "0x$(openssl rand -hex 32)" \
+  -days 3650 -sha256 -CA $CA.pem -CAkey $CA.key -extfile device.cnf -out device.pem
+```
+
+```bash
+# Mac, iOS: with a key of its own and as PKCS#12. device.cnf as above
+CA=ca.intermediate.mqtt_8883
+CN=com.phraselock.cc.c
+PASSWORD=$(openssl rand -hex 16)
+
+openssl ecparam -name prime256v1 -genkey -noout -out phone.key
+openssl pkey -in phone.key -pubout -out phone.pub
+openssl x509 -new -force_pubkey phone.pub -set_serial "0x$(openssl rand -hex 32)" \
+  -subj "/C=AT/ST=SZG/L=Salzburg/OU=R&D/O=iPoxo IT GmbH/CN=$CN/emailAddress=info@phraselock.at" \
+  -days 7300 -sha256 -CA $CA.pem -CAkey $CA.key -extfile device.cnf -out phone.pem
+openssl x509 -in $CA.pem -out ca-only.pem   # only the first certificate of the file, without the root
+openssl pkcs12 -export -legacy -inkey phone.key -in phone.pem -certfile ca-only.pem -name client -passout "pass:$PASSWORD" -out phone.p12
+```
+
+`-legacy` selects the same old encryption that plp-admin uses for the PKCS#12 (3DES, RC2, SHA-1). Whether all devices also read the newer
+one has not been tested.
+
+### Certificates of the SmartCards
+
+RSA with 2048 bits or as set in `card.cert.type` and `card.cert.bits`, valid for 2 years. Windows needs the user name (UPN) and the purpose
+`msSmartcardLogin` in it.
+
+```bash
+CA=intermediate-ca
+CN="Anna Example"
+UPN=anna@example.com
+
+cat > card.cnf <<EOF
+basicConstraints = CA:FALSE
+subjectKeyIdentifier = hash
+authorityKeyIdentifier = keyid,issuer:always
+keyUsage = critical,digitalSignature,keyEncipherment
+extendedKeyUsage = clientAuth,msSmartcardLogin
+subjectAltName = otherName:msUPN;UTF8:$UPN
+# only if card.crl.url is set:
+# crlDistributionPoints = URI:http://crl.example.com/intermediate-ca.crl
+EOF
+openssl genrsa -out card.key 2048
+openssl pkey -in card.key -pubout -out card.pub
+openssl x509 -new -force_pubkey card.pub -subj "/CN=$CN" -set_serial "0x$(openssl rand -hex 16)" \
+  -days 730 -sha256 -CA $CA.crt -CAkey $CA.key -extfile card.cnf -out card.pem
+```
+
+For ECC the key usage is `critical,digitalSignature,keyAgreement`. The phone gets a PKCS#12 as above, with the name of the user as `-name`,
+followed by the CA and the certificates above it (`ca-chain.pem`).
+
+**Revocation list:** signed by the SmartCard CA, one entry with serial number, time (`revoked_at`) and the reason `privilegeWithdrawn` for each
+row of `smartcard_certs` with `status = 'revoked'`. plp-admin writes a new one after each change, valid for 10 years, as DER (`card.crl.file`)
+and as PEM.
+
+### Reading encrypted SmartCard keys
+
+`smartcard_certs.key_pem` is a private key as PEM (PKCS#8). If there is a row in the table `key_encryption`, it is encrypted:
+
+| Value | Format |
+|---|---|
+| `key_encryption.salt` | Base64, 16 bytes |
+| `memory_kb`, `iterations`, `parallelism` | parameters of Argon2id, version 1.3 |
+| `key_encryption.wrapped_key` | Base64: nonce (12 bytes), encrypted AES key (32 bytes), tag (16 bytes) |
+| `smartcard_certs.key_pem` | `enc1:` and Base64: nonce (12 bytes), encrypted PEM, tag (16 bytes) |
+
+1. The password (Unicode form NFC, UTF-8) and the salt give a key of 32 bytes with Argon2id.
+2. With it AES-256-GCM decrypts `wrapped_key`; additional data: the text `key_encryption`. The result is the AES key.
+3. With this one AES-256-GCM decrypts each `key_pem`; additional data: the `serial_hex` of the row.
+
+This program prints all keys. It needs `openssl` 3.2 or later and the Python package `cryptography`. The password is visible in the process list
+while `openssl` runs, so do it on a computer that nobody else uses.
+
+```python
+import base64, getpass, sqlite3, subprocess, sys, unicodedata
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
+def decrypt(key, data, name):
+    return AESGCM(key).decrypt(data[:12], data[12:], name.encode())
+
+db = sqlite3.connect(sys.argv[1])
+salt, memory, iterations, lanes, wrapped = db.execute(
+    "SELECT salt, memory_kb, iterations, parallelism, wrapped_key FROM key_encryption").fetchone()
+password = unicodedata.normalize("NFC", getpass.getpass()).encode()
+
+options = [f"hexpass:{password.hex()}", f"hexsalt:{base64.b64decode(salt).hex()}", f"memcost:{memory}", f"iter:{iterations}", f"lanes:{lanes}"]
+lock = subprocess.run(["openssl", "kdf", "-keylen", "32", "-binary"] + [x for o in options for x in ("-kdfopt", o)] + ["ARGON2ID"],
+                      capture_output=True, check=True).stdout
+key = decrypt(lock, base64.b64decode(wrapped), "key_encryption")
+
+for serial, stored in db.execute("SELECT serial_hex, key_pem FROM smartcard_certs WHERE key_pem IS NOT NULL"):
+    print(serial)
+    print(decrypt(key, base64.b64decode(stored.removeprefix("enc1:")), serial).decode())
+```
 
 ## Terms
 
