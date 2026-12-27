@@ -205,17 +205,17 @@ class CertificateTest
   private static final String   API_FILE = "ca.server.example.com.pem";
   private static final String   API      = "API-" + API_FILE;
   private static final String   MQTT     = "MQTT-ca.mqtt_8883.pem";
+  private static final String   INTERMEDIATE = "MQTT-ca.intermediate.mqtt_8883.pem";
   private static final String   CARD     = "SMARTCARD-ca.crt";
 
   @Test
   void rootKeyDoesNotBelongOnTheServer() throws Exception
   {
     Path area = createIntermediate(CA_VALIDITY);
-    Files.move(plp.file("service/ca.mqtt_8883.key"), area.resolve("CA/ca.mqtt_8883.key"));
-    assertContains(authority(MQTT), "Read from file", area.resolve("CA/ca.mqtt_8883.key") + "<", "Private key of mqtt_8883 CA", "Its private key is not on this server");
-    assertContainsNot(authority(MQTT), "rm /");
+    assertContains(authority(INTERMEDIATE), "Read from file", area.resolve("CA/ca.intermediate.mqtt_8883.key") + "<", "Private key of mqtt_8883 CA", "Its private key is not on this server");
+    assertContainsNot(authority(INTERMEDIATE), "rm /");
     Files.createFile(area.resolve("CA/root.mqtt_8883.key"));
-    assertContains(authority(MQTT), "Its private key is still on this server. Copy it", "rm " + area.resolve("CA/root.mqtt_8883.key") + "<");
+    assertContains(authority(INTERMEDIATE), "Its private key is still on this server. Copy it", "rm " + area.resolve("CA/root.mqtt_8883.key") + "<");
   }
 
   @Test
@@ -234,6 +234,29 @@ class CertificateTest
     if (file.toFile().setReadable(false) && !Files.isReadable(file)) assertContains(authority(MQTT), "no right to read ");
     Files.delete(file);
     assertContains(authority(MQTT), ">Missing<", "No file " + file.getParent().toRealPath());
+  }
+
+  /** The key next to the intermediate signs, also if the files of the single CA are still there. */
+  @Test
+  void intermediateGoesBeforeTheSingleCa() throws Exception
+  {
+    KeyPair single = TestCa.ecKeys();
+    createIntermediate(CA_VALIDITY);
+    TestCa.write(plp.file("service/ca.mqtt_8883.pem"), TestCa.certificate("mqtt_8883", single.getPublic(), "mqtt_8883", single, CA_VALIDITY));
+    TestCa.write(plp.file("service/ca.mqtt_8883.key"), single.getPrivate());
+    certificate(request("clientcertand", "android", "dev", "qrc")).verify(caKeys.getPublic());
+    assertContains(authority(INTERMEDIATE), "<b>mqtt_8883 CA</b>", "Read from file");
+    assertContains(authority(MQTT), "No intermediate");
+  }
+
+  @Test
+  void apiIntermediateIsNamedAfterTheServer() throws Exception
+  {
+    KeyPair api = createApi();
+    Files.move(plp.file("service/" + API_FILE), plp.file("service/ca.intermediate.server.example.com.pem"));
+    TestCa.write(plp.file("service/ca.intermediate.server.example.com.key"), api.getPrivate());
+    assertContains(authority("API-ca.intermediate.server.example.com.pem"), "Read from file");
+    assertContains(plp.page(Paths.CERTIFICATE), "value=\"server.example.com\"");
   }
 
   /** The case of a server without the key: only while it is entered, new devices are registered. */
@@ -433,11 +456,13 @@ class CertificateTest
     Path area = Files.createDirectories(plp.file("pki")).toRealPath();
     Files.createDirectory(area.resolve("CA"));
     KeyPair root = TestCa.ecKeys();
-    TestCa.write(area.resolve("CA/ca.mqtt_8883.pem"),
+    TestCa.write(area.resolve("CA/ca.intermediate.mqtt_8883.pem"),
       TestCa.certificate("mqtt_8883 CA", caKeys.getPublic(), "mqtt_8883 Root CA", root, validity),
       TestCa.certificate("mqtt_8883 Root CA", root.getPublic(), "mqtt_8883 Root CA", root, CA_VALIDITY));
     Files.delete(plp.file("service/ca.mqtt_8883.pem"));
-    Files.createSymbolicLink(plp.file("service/ca.mqtt_8883.pem"), area.resolve("CA/ca.mqtt_8883.pem"));
+    Files.move(plp.file("service/ca.mqtt_8883.key"), area.resolve("CA/ca.intermediate.mqtt_8883.key"));
+    for (String end : new String[]{".pem", ".key"})
+      Files.createSymbolicLink(plp.file("service/ca.intermediate.mqtt_8883" + end), area.resolve("CA/ca.intermediate.mqtt_8883" + end));
     return area;
   }
 
@@ -447,7 +472,7 @@ class CertificateTest
     Files.delete(plp.file("service/ca.mqtt_8883.pem"));
     Files.writeString(plp.file("service/ca.server.example.com.pem"), "no certificate");
     Files.delete(plp.file("ca.crt"));
-    assertContains(authorities(), "No ca.mqtt_&lt;port&gt;.pem in ", "Cannot be read: ", "File not found: ");
+    assertContains(authorities(), "No ca.intermediate.mqtt_&lt;port&gt;.pem in ", "Cannot be read: ", "File not found: ");
   }
 
   @Test

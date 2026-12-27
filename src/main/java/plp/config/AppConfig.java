@@ -90,7 +90,7 @@ public class AppConfig
 
   /**
    * Directory containing the customer-provided CA files
-   * ca.mqtt_&lt;port&gt;.pem / ca.mqtt_&lt;port&gt;.key.
+   * ca.intermediate.mqtt_&lt;port&gt;.pem / .key (single CA: ca.mqtt_&lt;port&gt;.pem / .key).
    */
   public static String caDirectory()
   {

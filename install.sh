@@ -438,7 +438,11 @@ ln -sf "${PKI_MQTT_DIR}/mqtt_8883.crt"       "${CERTS_DIR}/mqtt_8883.crt"
 ln -sf "${PKI_MQTT_DIR}/mqtt_8883.key"       "${CERTS_DIR}/mqtt_8883.key"
 ln -sf "${PKI_MQTT_DIR}/mqtt_8883.pkcs8.key" "${CERTS_DIR}/mqtt_8883.pkcs8.key"
 
-if [[ -f "${PKI_MQTT_CA_DIR}/ca.mqtt_8883.pem" ]]; then
+# Older servers have a single CA without an intermediate, its files are named ca.<name>.*
+MQTT_CA="ca.intermediate.mqtt_8883"
+[[ -f "${PKI_MQTT_CA_DIR}/${MQTT_CA}.pem" ]] || MQTT_CA="ca.mqtt_8883"
+
+if [[ -f "${PKI_MQTT_CA_DIR}/${MQTT_CA}.pem" ]]; then
   if [[ ! -f "${PKI_MQTT_DIR}/mqtt_8883.crt" ]]; then
     echo "Generating MQTT client certificate..."
     (cd "${PKI_BASE}/clients-mqtt" && bash make_client.sh 8883)
@@ -450,7 +454,9 @@ if [[ -f "${PKI_MQTT_CA_DIR}/ca.mqtt_8883.pem" ]]; then
   # MQTT CA: key group-readable by the service user, symlinked into certs/CA/service.
   # API CA: only the certificate, for the page Certificates. Earlier versions also gave
   # its private key to the service user, which never needed it: taken back here.
-  CA_FILES=("${PKI_MQTT_CA_DIR}/ca.mqtt_8883.key" "${PKI_MQTT_CA_DIR}/ca.mqtt_8883.pem")
+  CA_FILES=("${PKI_MQTT_CA_DIR}/${MQTT_CA}.key" "${PKI_MQTT_CA_DIR}/${MQTT_CA}.pem")
+  # Links to files that are gone, for example after ca_to_root.sh
+  find "$CA_SERVICE_DIR" -maxdepth 1 -name 'ca.*' -xtype l -delete
   for F in "${PKI_API_CA_DIR}"/ca.*.pem; do
     [[ -e "$F" ]] && CA_FILES+=("$F") || true
   done
@@ -509,7 +515,7 @@ admin.login.token=${E_LOGIN_TOKEN}
 # Source of the credentials for the phones: KeePass (keepass.properties).
 bes.keepass.enabled=${KEEPASS_ENABLED}
 
-# CA files used to sign client certificates (ca.mqtt_<port>.pem / .key).
+# CA files used to sign client certificates (ca.intermediate.mqtt_<port>.pem / .key).
 ca.directory=./certs/CA/service
 
 # plp-core: JWT of this installation (request one from PhraseLock if empty).

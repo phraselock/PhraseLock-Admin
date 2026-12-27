@@ -69,13 +69,13 @@ The scripts of the areas 2 to 4 belong to [PhraseLock-Bridge](https://github.com
 | Area | File | Path | Read by |
 |---|---|---|---|
 | 1 | certificate and key | `/etc/letsencrypt/live/<domain>/` | nginx through links in `/etc/nginx/certs`, Mosquitto through a copy in `/etc/mosquitto/certs` |
-| 2 | intermediate and root in one file | `PKI/clients-api/CA/ca.<domain>.pem` | nginx, link `/etc/nginx/certs/ca.client.pem`; plp-admin, only to show it |
-| 2 | **intermediate key** | `PKI/clients-api/CA/ca.<domain>.key` | `make_client.sh` |
+| 2 | intermediate and root in one file | `PKI/clients-api/CA/ca.intermediate.<domain>.pem` | nginx, link `/etc/nginx/certs/ca.client.pem`; plp-admin, only to show it |
+| 2 | **intermediate key** | `PKI/clients-api/CA/ca.intermediate.<domain>.key` | `make_client.sh` |
 | 2, 3 | **root keys**, password-protected | `PKI/*/CA/root.*.key` after the installation; copy them away, then delete them | `make_intermediate.sh` |
 | 2, 3 | root certificates | `PKI/*/CA/root.*.pem` | `make_intermediate.sh` |
 | 2 | `.p12` for PC, Mac, browser | `PKI/clients-api/<domain>/<domain>.p12` | copied by hand to the PC |
-| 3 | intermediate and root in one file | `PKI/clients-mqtt/CA/ca.mqtt_8883.pem` | Mosquitto, link in `/etc/mosquitto/client-ca.8883.d`; plp-admin |
-| 3 | **intermediate key** | `PKI/clients-mqtt/CA/ca.mqtt_8883.key` | plp-admin, link in `ADMIN/certs/CA/service` (`ca.directory`) |
+| 3 | intermediate and root in one file | `PKI/clients-mqtt/CA/ca.intermediate.mqtt_8883.pem` | Mosquitto, link in `/etc/mosquitto/client-ca.8883.d`; plp-admin |
+| 3 | **intermediate key** | `PKI/clients-mqtt/CA/ca.intermediate.mqtt_8883.key` | plp-admin, link in `ADMIN/certs/CA/service` (`ca.directory`) |
 | 3 | certificate and key of plp-admin | `PKI/clients-mqtt/mqtt_8883/` | plp-admin, links in `ADMIN/certs` (`tls.client.cert`, `tls.client.key`) |
 | 3 | keys of the devices | on the device only | the device |
 | 4 | CA, frps and frpc certificates | proxy: `/opt/phraselock/pki-scripts-proxy/server/` | frps, links in `/etc/frp/certs` |
@@ -152,10 +152,67 @@ The previous file is kept next to it with the date in its name. The page **Certi
 The certificates below the intermediate have an end date of their own. Those of the devices are replaced when the device requests a
 new one.
 
-If the key of an intermediate has fallen into the wrong hands, move `ca.*.key` and `ca.*.pem` of the area away and run the same
+If the key of an intermediate has fallen into the wrong hands, move `ca.intermediate.*.key` and `.pem` of the area away and run the same
 command. It then creates a new key, and all certificates signed with the old one are refused. After that: a new `.p12` in area 2
 (`make_client.sh <password>` or the page **Certificates**); `make_client.sh 8883`, the plp-admin installer (it sets the file permissions) and new
 certificates for all devices in area 3.
+
+## Adding an intermediate to an existing server
+
+Servers installed with PhraseLock-Bridge up to v0.3.0 have a single CA in the areas 2 and 3, the page **Certificate Authorities** shows
+"No intermediate" and their files are named `ca.<name>.pem` and `.key`. The script `ca_to_root.sh` makes this CA the root and creates an intermediate below it. **Nothing has to be set up
+again:** the CA keeps its name and its key, so all certificates of phones, PCs, browsers and plp-admin stay valid. Only the certificate
+of the CA itself is signed again, because the old one does not allow another CA below it.
+
+Run everything as root on the server.
+
+**1. Scripts.** Copy `PLPServer/pki-scripts` of PhraseLock-Bridge to the server, here to `/root/pki-new`, without its `pki.conf.txt`
+files: the ones on the server stay and get one more line.
+
+```sh
+cd /opt/phraselock/pki-scripts
+cp -a . ../pki-scripts.backup
+cp -R /root/pki-new/. .
+rm clients-api/common.sh clients-mqtt/common.sh
+sed -i '/^duration /i duration_root = 7300' clients-api/pki.conf.txt clients-mqtt/pki.conf.txt
+```
+
+**2. Area 3, phones and PCs.** The script asks for a new password for the root key. Mosquitto finds a CA by its name, so it needs a link
+for the root and one for the intermediate.
+
+```sh
+cd /opt/phraselock/pki-scripts/clients-mqtt
+./ca_to_root.sh 8883
+cd /etc/mosquitto/client-ca.8883.d
+./add-client-ca.sh /opt/phraselock/pki-scripts/clients-mqtt/CA/root.mqtt_8883.pem
+./add-client-ca.sh /opt/phraselock/pki-scripts/clients-mqtt/CA/ca.intermediate.mqtt_8883.pem
+systemctl restart mosquitto
+```
+
+**3. Area 2, PC, Mac and browser.**
+
+```sh
+cd /opt/phraselock/pki-scripts/clients-api
+./ca_to_root.sh
+ln -sf $PWD/CA/ca.intermediate.*.pem /etc/nginx/certs/ca.client.pem
+nginx -t && systemctl reload nginx
+```
+
+**4. Links of plp-admin.** The intermediates are named `ca.intermediate.*`, the single CAs were `ca.*`. This needs a plp-admin that knows
+the new names (newer than 1.0.6).
+
+```sh
+cd /opt/phraselock/admin/certs/CA/service
+rm -f ca.*
+ln -s /opt/phraselock/pki-scripts/clients-*/CA/ca.intermediate.*.pem /opt/phraselock/pki-scripts/clients-*/CA/ca.intermediate.*.key .
+```
+
+**5. Keys.** Copy `root.*.key` of both areas to a safe place and delete them on the server, see
+[Private keys of the CAs](#private-keys-of-the-cas). The previous `ca.*.key` is now the root key, but without a password: also delete
+its other copies, for example in `pki-scripts.backup`.
+
+Certificates issued before were signed by the root. A new intermediate key, see [Renewing](#renewing), does not make them invalid; for
+that the area needs a new CA (`make_ca.sh`).
 
 ## Revoking
 
@@ -203,7 +260,7 @@ openssl x509 -in /etc/nginx/certs/server.crt -noout -enddate
 ls -l /etc/mosquitto/client-ca.8883.d
 
 # was a certificate signed by this CA?
-openssl verify -CAfile /opt/phraselock/pki-scripts/clients-mqtt/CA/ca.mqtt_8883.pem /opt/phraselock/admin/certs/mqtt_8883.crt
+openssl verify -CAfile /opt/phraselock/pki-scripts/clients-mqtt/CA/ca.intermediate.mqtt_8883.pem /opt/phraselock/admin/certs/mqtt_8883.crt
 ```
 
 Subject and issuer are the same: a CA without anything above it. They differ: signed by the CA named as issuer.

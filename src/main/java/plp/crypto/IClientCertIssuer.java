@@ -4,7 +4,7 @@ import java.util.Date;
 
 /**
  * Issues client certificates against the customer-provided CA
- * (ca.mqtt_&lt;port&gt;.pem/.key from the blueprint's certs/CA directory).
+ * (ca.intermediate.mqtt_&lt;port&gt;.pem/.key from the blueprint's certs/CA directory).
  * Implementations replace the make_*.sh / openssl shell scripts.
  */
 public interface IClientCertIssuer

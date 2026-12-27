@@ -55,10 +55,7 @@ public record CertificateFile(Purpose purpose, List<X509Certificate> certificate
   }
 
   private static final String CA_FILES   = "ca.*.pem";
-  private static final String CA_START   = "ca.";
-  private static final String CA_END     = ".pem";
   private static final String ROOT_START = "root.";
-  private static final String KEY_END    = ".key";
 
   /** Script of PhraseLock-Bridge, in the directory above the one with the CA. */
   private static final String RENEW_SCRIPT = "make_intermediate.sh";
@@ -71,11 +68,11 @@ public record CertificateFile(Purpose purpose, List<X509Certificate> certificate
     try (DirectoryStream<Path> files = Files.newDirectoryStream(directory, CA_FILES))
     {
       for (Path file : files)
-        result.add(read(file.getFileName().toString().startsWith(CaKeyStore.MQTT_PREFIX) ? Purpose.MQTT : Purpose.API, file).withKeys());
+        result.add(read(name(file).startsWith(CaKeyStore.MQTT_NAME) ? Purpose.MQTT : Purpose.API, file).withKeys());
     }
     catch (Exception ignored) {}   // reported below, there is no MQTT CA then
     if (result.stream().noneMatch(f -> f.purpose == Purpose.MQTT))
-      result.add(failed(Purpose.MQTT, "No " + CaKeyStore.MQTT_PREFIX + "<port>.pem in " + directory));
+      result.add(failed(Purpose.MQTT, "No " + CaKeyStore.INTERMEDIATE_START + CaKeyStore.MQTT_NAME + "<port>" + CaKeyStore.CERTIFICATE_END + " in " + directory));
     result.sort(Comparator.comparing(CertificateFile::purpose));
 
     Properties smartCard = SmartCardConfig.load();
@@ -155,11 +152,21 @@ public record CertificateFile(Purpose purpose, List<X509Certificate> certificate
     return new CertificateFile(purpose, List.of(), error, null, null, null, null);
   }
 
-  /** The part of the file name that stands for the server or the port: ca.<name>.pem */
+  /** The part of the file name that stands for the server or the port: ca.intermediate.<name>.pem or ca.<name>.pem */
   public String name()
   {
+    return name(file);
+  }
+
+  private static String name(Path file)
+  {
     String name = file.getFileName().toString();
-    return name.substring(CA_START.length(), name.length() - CA_END.length());
+    return name.substring(start(file).length(), name.length() - CaKeyStore.CERTIFICATE_END.length());
+  }
+
+  private static String start(Path file)
+  {
+    return file.getFileName().toString().startsWith(CaKeyStore.INTERMEDIATE_START) ? CaKeyStore.INTERMEDIATE_START : CaKeyStore.SINGLE_START;
   }
 
   /** ca.directory contains links, keys and script are where the CA really is. */
@@ -167,11 +174,11 @@ public record CertificateFile(Purpose purpose, List<X509Certificate> certificate
   {
     if (error != null) return this;
     Path    directory    = file.toRealPath().getParent();
-    String  signing      = CA_START + name() + KEY_END;
+    String  signing      = start(file) + name() + CaKeyStore.KEY_END;
     KeyFile signingKey   = new KeyFile(directory.resolve(signing), file.resolveSibling(signing));
     boolean intermediate = certificates.size() > 1;
     return new CertificateFile(purpose, certificates, null, file, signingKey,
-      intermediate ? new KeyFile(directory.resolve(ROOT_START + name() + KEY_END), null) : null,
+      intermediate ? new KeyFile(directory.resolve(ROOT_START + name() + CaKeyStore.KEY_END), null) : null,
       intermediate ? renewCommand(directory.getParent()) : null);
   }
 

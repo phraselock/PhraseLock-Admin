@@ -22,16 +22,26 @@ import java.security.cert.X509Certificate;
 
 /**
  * The CA the customer provides for signing client certificates, loaded from
- * ca.mqtt_&lt;port&gt;.pem / ca.mqtt_&lt;port&gt;.key (same files used for MQTT mTLS).
+ * ca.intermediate.mqtt_&lt;port&gt;.pem / .key (same files used for MQTT mTLS), on older
+ * servers with a single CA from ca.mqtt_&lt;port&gt;.pem / .key.
  */
 public record CaKeyStore(X509Certificate certificate, PrivateKey privateKey)
 {
-  /** Start of the file names, followed by the port and .pem or .key. */
-  static final String MQTT_PREFIX = "ca.mqtt_";
+  /** Start of the file names, followed by the name of the CA and its ending. */
+  static final String SINGLE_START       = "ca.";
+  static final String INTERMEDIATE_START = "ca.intermediate.";
+  static final String CERTIFICATE_END    = ".pem";
+  static final String KEY_END            = ".key";
+
+  /** Name of the MQTT CA, followed by the port. */
+  static final String MQTT_NAME = "mqtt_";
 
   public static CaKeyStore loadForPort(String caDirectory, String port) throws IOException, CertificateException
   {
-    return load(java.nio.file.Path.of(caDirectory, MQTT_PREFIX + port + ".pem"), java.nio.file.Path.of(caDirectory, MQTT_PREFIX + port + ".key"));
+    String start = java.nio.file.Files.exists(java.nio.file.Path.of(caDirectory, INTERMEDIATE_START + MQTT_NAME + port + CERTIFICATE_END))
+      ? INTERMEDIATE_START : SINGLE_START;
+    return load(java.nio.file.Path.of(caDirectory, start + MQTT_NAME + port + CERTIFICATE_END),
+      java.nio.file.Path.of(caDirectory, start + MQTT_NAME + port + KEY_END));
   }
 
   /** With the key that was entered on the page Certificate Authorities, otherwise the one from the file. */
