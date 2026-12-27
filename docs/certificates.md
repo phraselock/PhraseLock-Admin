@@ -160,20 +160,19 @@ certificates for all devices in area 3.
 ## Adding an intermediate to an existing server
 
 Servers installed with PhraseLock-Bridge up to v0.3.0 have a single CA in the areas 2 and 3, the page **Certificate Authorities** shows
-"No intermediate" and their files are named `ca.<name>.pem` and `.key`. The script `ca_to_root.sh` makes this CA the root and creates an intermediate below it. **Nothing has to be set up
-again:** the CA keeps its name and its key, so all certificates of phones, PCs, browsers and plp-admin stay valid. Only the certificate
+"No intermediate" and their files are named `ca.<name>.pem` and `.key`. The script `ca_to_root.sh` makes this CA the root and creates an
+intermediate below it. **Nothing has to be set up again:** the CA keeps its name and its key, so all certificates of phones, PCs, browsers and plp-admin stay valid. Only the certificate
 of the CA itself is signed again, because the old one does not allow another CA below it.
 
 Run everything as root on the server.
 
 **1. Scripts.** Copy `PLPServer/pki-scripts` of PhraseLock-Bridge to the server, here to `/root/pki-new`, without its `pki.conf.txt`
-files: the ones on the server stay and get one more line.
+files: the ones on the server stay and get one more line. Copy `PLPServer/ca_to_root.sh` to `/root`.
 
 ```sh
 cd /opt/phraselock/pki-scripts
 cp -a . ../pki-scripts.backup
 cp -R /root/pki-new/. .
-rm clients-api/common.sh clients-mqtt/common.sh
 sed -i '/^duration /i duration_root = 7300' clients-api/pki.conf.txt clients-mqtt/pki.conf.txt
 ```
 
@@ -181,8 +180,7 @@ sed -i '/^duration /i duration_root = 7300' clients-api/pki.conf.txt clients-mqt
 for the root and one for the intermediate.
 
 ```sh
-cd /opt/phraselock/pki-scripts/clients-mqtt
-./ca_to_root.sh 8883
+/root/ca_to_root.sh /opt/phraselock/pki-scripts/clients-mqtt 8883
 cd /etc/mosquitto/client-ca.8883.d
 ./add-client-ca.sh /opt/phraselock/pki-scripts/clients-mqtt/CA/root.mqtt_8883.pem
 ./add-client-ca.sh /opt/phraselock/pki-scripts/clients-mqtt/CA/ca.intermediate.mqtt_8883.pem
@@ -192,9 +190,8 @@ systemctl restart mosquitto
 **3. Area 2, PC, Mac and browser.**
 
 ```sh
-cd /opt/phraselock/pki-scripts/clients-api
-./ca_to_root.sh
-ln -sf $PWD/CA/ca.intermediate.*.pem /etc/nginx/certs/ca.client.pem
+/root/ca_to_root.sh /opt/phraselock/pki-scripts/clients-api
+ln -sf /opt/phraselock/pki-scripts/clients-api/CA/ca.intermediate.*.pem /etc/nginx/certs/ca.client.pem
 nginx -t && systemctl reload nginx
 ```
 
@@ -209,7 +206,7 @@ ln -s /opt/phraselock/pki-scripts/clients-*/CA/ca.intermediate.*.pem /opt/phrase
 
 **5. Keys.** Copy `root.*.key` of both areas to a safe place and delete them on the server, see
 [Private keys of the CAs](#private-keys-of-the-cas). The previous `ca.*.key` is now the root key, but without a password: also delete
-its other copies, for example in `pki-scripts.backup`.
+its other copies, for example in `pki-scripts.backup`. `ca_to_root.sh` and `pki-new` are not needed any more.
 
 Certificates issued before were signed by the root. A new intermediate key, see [Renewing](#renewing), does not make them invalid; for
 that the area needs a new CA (`make_ca.sh`).
