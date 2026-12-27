@@ -5,62 +5,45 @@ import plp.lib.KeyProtection;
 /** Result of an action that a page shows: the code in the address (parameter error) and its text. */
 public enum ErrorCode
 {
-  NAME_MISSING("name-missing",
-    "Not saved: a name is required."),
-  EMAIL_MISSING("email-missing",
-    "Not saved: an email is required."),
-  EMAIL_ARCHIVED("email-archived",
-    "Not saved: an archived user has this email. Restore this user on the page Users (Show archived)."),
-  EMAIL_TAKEN("email-taken",
-    "Not saved: this email is already used by another entry (it may belong to an archived user)."),
-  USERNAME_MISSING("username-missing",
-    "Not saved: a username is required."),
-  USERNAME_TAKEN("username-taken",
-    "Not saved: this username is already used by another SmartCard (it may belong to an archived user)."),
-  USERNAME_FIXED("username-fixed",
-    "Not saved: there are certificates for the current username."),
-  USER_EXISTS("user-exists",
-    "No user created: there is already a user with this email. Assign the entry on the page Users."),
-  HAS_CERTS("has-certs",
-    "Not deleted: there are certificates for this SmartCard. Revoke and delete them first, or archive the user to hide " +
-    "the SmartCard. A deleted certificate also leaves the CRL and is accepted again until it expires."),
-  KEY_UNREADABLE("key-unreadable",
-    "Not taken: this is not a private key in PEM format, or its password is wrong."),
-  KEY_WRONG("key-wrong",
-    "Not taken: this key does not belong to this CA."),
-  PASSWORD_WRONG("password-wrong",
-    "The password is wrong."),
-  PASSWORD_SHORT("password-short",
-    "Not saved: the password needs at least " + KeyProtection.MIN_PASSWORD_LENGTH + " characters."),
-  PASSWORDS_DIFFER("passwords-differ",
-    "Not saved: the two entries of the new password are not the same."),
-  KEYS_LOCKED("keys-locked",
-    "The private keys of the SmartCards are locked. Enter the password on the page SmartCards, SmartCard Key Encryption."),
-  KEYS_REMAIN("keys-remain",
-    "Saved, but the database file may still contain the previous private keys. The cause is in the log of plp-admin. " +
-    "Set the password once more to repeat the clean-up."),
-  P12_FAILED("p12",
-    "No .p12 created. Name and password are required; for other causes see the log of plp-admin."),
-  CERT_FAILED("cert",
-    "No certificate issued. The private key of the SmartCard CA may be missing, see the page Certificate Authorities."),
-  CRL_FAILED("crl",
-    "Saved, but the revocation list was not written: Windows does not know the change yet. The private key of the SmartCard " +
-    "CA may be missing, see the page Certificate Authorities. The list is written as soon as the key is entered."),
-  ASSIGNED("assigned",
-    "Not assigned: the entry already belongs to another user."),
+  NAME_MISSING("name-missing", Text.ERROR_NAME_MISSING),
+  EMAIL_MISSING("email-missing", Text.ERROR_EMAIL_MISSING),
+  EMAIL_ARCHIVED("email-archived", Text.ERROR_EMAIL_ARCHIVED),
+  EMAIL_TAKEN("email-taken", Text.ERROR_EMAIL_TAKEN),
+  USERNAME_MISSING("username-missing", Text.ERROR_USERNAME_MISSING),
+  USERNAME_TAKEN("username-taken", Text.ERROR_USERNAME_TAKEN),
+  USERNAME_FIXED("username-fixed", Text.ERROR_USERNAME_FIXED),
+  USER_EXISTS("user-exists", Text.ERROR_USER_EXISTS),
+  HAS_CERTS("has-certs", Text.ERROR_HAS_CERTS),
+  KEY_UNREADABLE("key-unreadable", Text.ERROR_KEY_UNREADABLE),
+  KEY_WRONG("key-wrong", Text.ERROR_KEY_WRONG),
+  PASSWORD_WRONG("password-wrong", Text.ERROR_PASSWORD_WRONG),
+  PASSWORD_SHORT("password-short", Text.ERROR_PASSWORD_SHORT, KeyProtection.MIN_PASSWORD_LENGTH),
+  PASSWORDS_DIFFER("passwords-differ", Text.ERROR_PASSWORDS_DIFFER),
+  KEYS_LOCKED("keys-locked", Text.ERROR_KEYS_LOCKED),
+  KEYS_REMAIN("keys-remain", Text.ERROR_KEYS_REMAIN),
+  P12_FAILED("p12", Text.ERROR_P12_FAILED),
+  CERT_FAILED("cert", Text.ERROR_CERT_FAILED),
+  CRL_FAILED("crl", Text.ERROR_CRL_FAILED),
+  ASSIGNED("assigned", Text.ERROR_ASSIGNED),
   /** UserPage shows the entries that are in the way instead of this text. */
-  IN_USE("in-use",
-    "Not saved. See the log of plp-admin."),
-  FAILED("save",
-    "Not saved. See the log of plp-admin.");
+  IN_USE("in-use", Text.ERROR_FAILED),
+  FAILED("save", Text.ERROR_FAILED);
 
   public final String code;
-  public final String message;
 
-  ErrorCode(String code, String message)
+  private final Text     text;
+  private final Object[] arguments;
+
+  ErrorCode(String code, Text text, Object... arguments)
   {
-    this.code    = code;
-    this.message = message;
+    this.code      = code;
+    this.text      = text;
+    this.arguments = arguments;
+  }
+
+  public String message()
+  {
+    return text.of(arguments);
   }
 
   /** null without a code, FAILED for an unknown one. */

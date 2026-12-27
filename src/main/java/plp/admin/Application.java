@@ -20,6 +20,7 @@ import plp.handler.LoginHandler;
 import plp.handler.SmartCardHandler;
 import plp.handler.UserHandler;
 import plp.handler.WebAuthnHandler;
+import plp.ui.Text;
 
 /**
  * Starts a single Javalin instance that serves the PLP API (port 7070),
@@ -36,6 +37,8 @@ public class Application
 
   public static void start()
   {
+    Text.load(AppConfig.uiLanguage());
+
     var threadPool = new QueuedThreadPool(
       AppConfig.jettyMaxThreads(),
       AppConfig.jettyMinThreads(),

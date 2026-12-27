@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{LANGUAGE}}">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>FIDO2 – Register</title>
+  <title>{{PASSKEY_REGISTER_TITLE}}</title>
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
@@ -124,28 +124,28 @@
 <body>
 <div class="card">
   <img src="img/logo.png" alt="Logo" class="logo">
-  <h1>Create your passkey</h1>
-  <p class="subtitle">Register with FIDO2 — no password required.</p>
+  <h1>{{PASSKEY_CREATE}}</h1>
+  <p class="subtitle">{{PASSKEY_CREATE_EXPLAIN}}</p>
 
-  <label for="displayname">Display name</label>
-  <input type="text" id="displayname" placeholder="Jane Doe" value="Jane Doe">
+  <label for="displayname">{{PASSKEY_NAME}}</label>
+  <input type="text" id="displayname" placeholder="{{PASSKEY_NAME_EXAMPLE}}" value="{{PASSKEY_NAME_EXAMPLE}}">
 
-  <label for="username">Username / E-mail</label>
-  <input type="email" id="username" placeholder="jane.doe@example.com" value="">
+  <label for="username">{{PASSKEY_USERNAME}}</label>
+  <input type="email" id="username" placeholder="{{PASSKEY_USERNAME_EXAMPLE}}" value="">
 
-  <label for="token">Registration token</label>
+  <label for="token">{{PASSKEY_TOKEN}}</label>
   <input type="text" id="token" placeholder="XXXXXXXX" maxlength="8"
          style="text-transform:uppercase;letter-spacing:3px;font-family:monospace;font-size:1.1rem;">
 
-  <p id="domain" class="subtitle" style="margin-top:14px;" hidden>This passkey will work for <b id="domain-name"></b></p>
+  <p id="domain" class="subtitle" style="margin-top:14px;" hidden>{{PASSKEY_DOMAIN|<b id="domain-name"></b>}}</p>
 
-  <button id="btn" onclick="doRegister()">Register with passkey</button>
+  <button id="btn" onclick="doRegister()">{{PASSKEY_REGISTER}}</button>
 
   <div id="status" class="status"></div>
 
-  <p class="footer">Already registered? <a href="login.html">Sign in</a></p>
+  <p class="footer">{{PASSKEY_HAVE_ONE}} <a href="login.html">{{SIGN_IN}}</a></p>
 </div>
-<p class="copyright">© 2026 iPoxo IT GmbH — All rights reserved</p>
+<p class="copyright">{{COPYRIGHT}}</p>
 
 <script>
   // ── Configuration ────────────────────────────────────────────────────────────
@@ -180,7 +180,7 @@
   async function doRegister() {
     const btn = document.getElementById('btn');
     btn.disabled = true;
-    setStatus('Contacting server…', 'info');
+    setStatus({{PASSKEY_CONTACTING}}, 'info');
 
     try {
       const params = {
@@ -195,14 +195,14 @@
         headers: { 'Content-Type': 'application/json' },
         body:    JSON.stringify(params)
       });
-      if (!startRes.ok) throw new Error('Server error: ' + startRes.status);
+      if (!startRes.ok) throw new Error({{PASSKEY_SERVER_ERROR}}.replace('{0}', startRes.status));
 
       const publicKey = await startRes.json();
       publicKey.challenge = base64urlToBytes(publicKey.challenge);
       publicKey.user.id   = base64urlToBytes(publicKey.user.id);
       (publicKey.excludeCredentials || []).forEach(c => { c.id = base64urlToBytes(c.id); });
 
-      setStatus('Waiting for authenticator…', 'info');
+      setStatus({{PASSKEY_WAITING}}, 'info');
       const cred = await navigator.credentials.create({ publicKey });
 
       const result = {
@@ -222,7 +222,7 @@
       });
 
       const msg = await finishRes.text();
-      setStatus(finishRes.ok ? '✓ ' + msg : '✗ ' + msg, finishRes.ok ? 'success' : 'error');
+      setStatus(finishRes.ok ? '✓ ' + {{PASSKEY_REGISTERED}} : '✗ ' + msg, finishRes.ok ? 'success' : 'error');
 
     } catch (err) {
       setStatus('✗ ' + err.message, 'error');

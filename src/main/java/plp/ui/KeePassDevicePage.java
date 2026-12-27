@@ -6,6 +6,7 @@ import plp.lib.Found;
 import plp.lib.PeerConfigStore;
 
 import static j2html.TagCreator.*;
+import static plp.ui.Text.*;
 
 /** Devices (phones) known to the sync services, with their stored public key. */
 public class KeePassDevicePage
@@ -17,24 +18,20 @@ public class KeePassDevicePage
 
   public static String render(Visitor visitor, Found<PeerConfigStore.Peer> peers, String search)
   {
-    return Page.render(visitor, "KeePass Devices", Paths.KEEPASS_DEVICE,
-      text("Public keys of the phones that synchronized with this service. " +
-        "A phone signs every sync request with its device key; if the key stored here is outdated " +
-        "(e.g. after reinstalling the app), the request is ignored. Delete the entry, " +
-        "the service then requests the current key on the next sync. " +
-        "The device ID is shown in the app under Setup."),
+    return Page.render(visitor, KEEPASS_DEVICES.of(), Paths.KEEPASS_DEVICE,
+      text(DEVICES_EXPLAIN.of()),
       null,
       div().withStyle("margin-top:16px;").with(
-        Page.searchField(Paths.KEEPASS_DEVICE, Paths.PARAM_SEARCH, search, "Search device ID…", LIST)
+        Page.searchField(Paths.KEEPASS_DEVICE, Paths.PARAM_SEARCH, search, DEVICES_SEARCH.of(), LIST)
       ),
       div().withClass("group").with(
-        Page.results(LIST, peers, search, text("No devices yet."), peer -> div().withClass("row")
-          .with(Page.rowStart("device-mobile", peer.peer(), span("Public key (x) " + keyOf(peer.config())).withClass("mono")))
+        Page.results(LIST, peers, search, text(DEVICES_NONE.of()), peer -> div().withClass("row")
+          .with(Page.rowStart("device-mobile", peer.peer(), span(DEVICE_KEY.of(keyOf(peer.config()))).withClass("mono")))
           .with(
             form().withMethod("post").withAction(Paths.KEEPASS_DEVICE_DELETE).with(
               input().withType("hidden").withName("peer").withValue(peer.peer()),
-              button("Delete").withType("submit").withClass("button small danger")
-                .attr("data-confirm", "Delete the key of device " + peer.peer() + "?")
+              button(DELETE.of()).withType("submit").withClass("button small danger")
+                .attr("data-confirm", DEVICE_DELETE_QUESTION.of(peer.peer()))
             )
           ))
       )
@@ -51,7 +48,7 @@ public class KeePassDevicePage
     }
     catch (Exception e)
     {
-      return "(unreadable)";
+      return DEVICE_KEY_UNREADABLE.of();
     }
   }
 }

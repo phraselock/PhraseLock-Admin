@@ -167,6 +167,26 @@ program that reads the keys without plp-admin, is in [docs/certificates.md](docs
   `DBPostgres`, add its JDBC driver to `build.gradle`, its name to the enum `DbType` and the class to `DBFactory`, and
   select it with `db.type`.
 
+## Texts and languages
+
+The texts of the admin UI and of the public FIDO pages are in one file per language in `src/main/resources/text`: `text_en.properties` and
+`text_de.properties`. `ui.language` in `application.properties` selects the language, `en` is the default.
+
+```properties
+USER_ARCHIVE=Archive user
+USER_DELETE_QUESTION=Delete {0}?
+```
+
+- The names are those in `plp/ui/Text.java`, `{0}` is replaced by the program and must stay in the text. The files are UTF-8.
+- **Another language:** copy one of the files, for example to `text_fr.properties`, and translate it.
+- A file can also be next to the JAR, then no new build is necessary. It has priority, line by line: to change single texts of `en` or `de`,
+  these lines are enough.
+- A new text needs its name in `Text.java` and a line in each file in `src/main/resources/text`, a test checks this.
+- A text that is missing in another language is shown in English. Lines that cannot be used are in the log at the start.
+- In the public pages in `src/main/resources/public/webauthn` `{{NAME}}` stands for a text. The scripts of the admin UI get their texts from
+  `data-…` attributes of the page.
+- Always English: the log, the installer, names of settings and tables, and the technical answers of the API.
+
 ## FIDO2 login (passkeys)
 
 The FIDO2 server is part of plp-admin.

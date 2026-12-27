@@ -38,7 +38,7 @@ public class AuthorityHandler
       if (ca != null)
       {
         HandedKeys.forget(ca.certificates().get(0));
-        Log.i("[AuthorityHandler] Key forgotten: " + ca.purpose().label);
+        Log.i("[AuthorityHandler] Key forgotten: " + ca.purpose());
       }
       back(ctx, null);
     });
@@ -53,7 +53,7 @@ public class AuthorityHandler
     catch (Exception e) { return ErrorCode.KEY_UNREADABLE; }
     if (!new CaKeyStore(certificate, key).isPair()) return ErrorCode.KEY_WRONG;
     HandedKeys.keep(certificate, key);
-    Log.i("[AuthorityHandler] Key entered: " + ca.purpose().label);
+    Log.i("[AuthorityHandler] Key entered: " + ca.purpose());
 
     // cards may have been revoked while the key was missing
     if (ca.purpose() == CertificateFile.Purpose.SMARTCARD && !SmartCardHandler.updateCrl()) return ErrorCode.CRL_FAILED;

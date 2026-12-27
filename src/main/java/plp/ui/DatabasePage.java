@@ -12,10 +12,10 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Locale;
 import java.util.stream.IntStream;
 
 import static j2html.TagCreator.*;
+import static plp.ui.Text.*;
 
 /** The database as it is: all tables, structure and rows of one table, one row with everything it refers to. Only for reading. */
 public class DatabasePage
@@ -26,8 +26,6 @@ public class DatabasePage
   /** Longer values are cut in the list, the page of the row shows them completely. */
   private static final int VALUE_SHOWN = 40;
 
-  private static final String TITLE = "Database";
-
   /** A row of another table that refers to the shown one: how many there are. */
   public record Referrer(Reference reference, String value, int rows) {}
 
@@ -37,11 +35,11 @@ public class DatabasePage
   public static String overview(Visitor visitor, DatabaseStore.Info info, List<Table> tables)
   {
     List<Table> sorted = tables.stream().sorted(Comparator.comparingInt(t -> DatabaseTable.orderOf(t.name()))).toList();
-    return Page.render(visitor, TITLE, Paths.DATABASE,
-      text("Everything that plp-admin stores, exactly as it is in the database. Nothing can be changed here."), null,
-      info == null ? p("The database cannot be read, see the log.").withClass("group empty")
+    return Page.render(visitor, DATABASE.of(), Paths.DATABASE,
+      text(DATABASE_EXPLAIN.of()), null,
+      info == null ? p(DATABASE_UNREADABLE.of()).withClass("group empty")
         : div().withClass("group").with(div().withClass("row").with(Page.rowStart("database", info.location(),
-            span("Version " + info.version() + " · " + count(tables.size(), "table") + " · " + size(info.size()))))),
+            span(DATABASE_INFO.of(info.version(), tables.size(), size(info.size())))))),
       each(List.of(DatabaseTable.Group.values()), group -> group(group,
         sorted.stream().filter(t -> DatabaseTable.groupOf(t.name()) == group).toList())));
   }
@@ -50,11 +48,11 @@ public class DatabasePage
   {
     if (tables.isEmpty()) return text("");
     return each(
-      Page.groupTitle(group.title),
+      Page.groupTitle(group.title.of()),
       div().withClass("group").with(each(tables, t ->
         a().withHref(address(t.name())).withClass("row")
           .with(Page.rowStart(group.icon, t.name(), span(DatabaseTable.purposeOf(t.name()))))
-          .with(span(count(t.rows(), "row")).withClass("muted count"), Icon.of("caret-right")))));
+          .with(span(count(t.rows())).withClass("muted count"), Icon.of("caret-right")))));
   }
 
   // ── One table ─────────────────────────────────────────────────────────────
@@ -69,33 +67,33 @@ public class DatabasePage
     return Page.render(visitor, table.name(), Paths.DATABASE, text(DatabaseTable.purposeOf(table.name())), null,
       path(null),
 
-      Page.groupTitle("Structure"),
+      Page.groupTitle(DATABASE_STRUCTURE.of()),
       div().withClass("group sheet").with(sheet(
-        thead(tr(th("Column"), th("Type"), th("Rules"), th("Refers to"))),
+        thead(tr(th(DATABASE_COLUMN.of()), th(DATABASE_TYPE.of()), th(DATABASE_RULES.of()), th(DATABASE_REFERS_TO.of()))),
         tbody(each(table.columns(), c -> tr(
           td(b(c.name())),
           td(c.type()),
           td(rules(c)),
           td(target(table.reference(c.name())))))))),
-      referredBy.isEmpty() ? text("") : p(text("Referred to by "), list(referredBy)).withClass("explain below"),
+      referredBy.isEmpty() ? text("") : p(Page.textWith(DATABASE_REFERRED_BY_TABLES, list(referredBy))).withClass("explain below"),
 
-      Page.groupTitle("Rows"),
-      filter == null ? text("") : p(text("Only rows with " + filter.name() + " = " + value + ". "),
-        a("Show all").withHref(address(table.name())).withClass("link")).withClass("explain"),
-      div().withClass("group sheet").with(rows.entries().isEmpty() ? p("No rows.").withClass("empty") : rows(table, rows.entries())),
+      Page.groupTitle(DATABASE_CONTENT.of()),
+      filter == null ? text("") : p(text(DATABASE_FILTER.of(filter.name(), value) + " "),
+        a(DATABASE_FILTER_OFF.of()).withHref(address(table.name())).withClass("link")).withClass("explain"),
+      div().withClass("group sheet").with(rows.entries().isEmpty() ? p(DATABASE_CONTENT_NONE.of()).withClass("empty") : rows(table, rows.entries())),
       pages(table, filter, value, rows, page));
   }
 
   private static String rules(Column c)
   {
-    if (c.key()) return "Primary key";
-    return c.required() ? c.unique() ? "Required, unique" : "Required" : c.unique() ? "Unique" : "";
+    if (c.key()) return DATABASE_KEY.of();
+    return c.required() ? (c.unique() ? DATABASE_REQUIRED_UNIQUE : DATABASE_REQUIRED).of() : c.unique() ? DATABASE_UNIQUE.of() : "";
   }
 
   private static DomContent target(Reference r)
   {
     if (r == null) return text("");
-    return span(a(r.targetTable() + "." + r.targetColumn()).withHref(address(r.targetTable())).withClass("link"), text(onDelete(r)));
+    return span(a(r.targetTable() + "." + r.targetColumn()).withHref(address(r.targetTable())).withClass("link"), text(", " + onDelete(r)));
   }
 
   /** What deleting the target means for the row that refers to it. */
@@ -103,9 +101,9 @@ public class DatabasePage
   {
     return switch (r.onDelete())
     {
-      case "RESTRICT", "NO ACTION" -> ", which cannot be deleted then";
-      case "CASCADE"               -> ", deleted together with it";
-      default                      -> ", on delete " + r.onDelete();
+      case "RESTRICT", "NO ACTION" -> DATABASE_ON_DELETE_REFUSE.of();
+      case "CASCADE"               -> DATABASE_ON_DELETE_CASCADE.of();
+      default                      -> DATABASE_ON_DELETE.of(r.onDelete());
     };
   }
 
@@ -152,9 +150,9 @@ public class DatabasePage
     if (last == 1) return text("");
     String address = filter == null ? address(table.name()) : address(table.name(), filter.name(), value);
     return div().withClass("actions pages").with(
-      page > 1    ? a("Previous").withHref(address + "&" + Paths.PARAM_PAGE + "=" + (page - 1)).withClass("button small") : text(""),
-      page < last ? a("Next").withHref(address + "&" + Paths.PARAM_PAGE + "=" + (page + 1)).withClass("button small") : text(""),
-      span(String.format(Locale.US, "Page %,d of %,d, %,d rows", page, last, rows.total())).withClass("muted"));
+      page > 1    ? a(DATABASE_PREVIOUS.of()).withHref(address + "&" + Paths.PARAM_PAGE + "=" + (page - 1)).withClass("button small") : text(""),
+      page < last ? a(DATABASE_NEXT.of()).withHref(address + "&" + Paths.PARAM_PAGE + "=" + (page + 1)).withClass("button small") : text(""),
+      span(DATABASE_PAGE.of(page, last, rows.total())).withClass("muted"));
   }
 
   // ── One row ───────────────────────────────────────────────────────────────
@@ -164,17 +162,17 @@ public class DatabasePage
     return Page.render(visitor, table.name(), Paths.DATABASE, text(DatabaseTable.purposeOf(table.name())), null,
       path(table),
 
-      Page.groupTitle("Row"),
+      Page.groupTitle(DATABASE_CONTENT_ROW.of()),
       div().withClass("group sheet record").with(sheet(tbody(each(range(table), i ->
         tr(th(table.columns().get(i).name()), td().with(value(table, i, row.get(i), false))))))),
 
       referrers.isEmpty() ? text("") : each(
-        Page.groupTitle("Referred to by"),
+        Page.groupTitle(DATABASE_REFERRED_BY.of()),
         div().withClass("group").with(each(referrers, r ->
           r.rows() == 0
-            ? div().withClass("row off").with(Page.rowStart(DatabaseTable.groupOf(r.reference().table()).icon, r.reference().table(), span("No rows")))
+            ? div().withClass("row off").with(Page.rowStart(DatabaseTable.groupOf(r.reference().table()).icon, r.reference().table(), span(DATABASE_REFERRER_NONE.of())))
             : Page.linkRow(address(r.reference().table(), r.reference().column(), r.value()), DatabaseTable.groupOf(r.reference().table()).icon,
-                r.reference().table(), count(r.rows(), "row") + " with this " + r.reference().column())))));
+                r.reference().table(), r.rows() == 1 ? DATABASE_ROW_WITH.of(r.reference().column()) : DATABASE_ROWS_WITH.of(r.rows(), r.reference().column()))))));
   }
 
   // ── Helpers ───────────────────────────────────────────────────────────────
@@ -188,7 +186,7 @@ public class DatabasePage
   /** Way back: all tables and, on the page of a row, its table. */
   private static DomContent path(Table table)
   {
-    return p(a("All tables").withHref(Paths.DATABASE).withClass("link"),
+    return p(a(DATABASE_ALL_TABLES.of()).withHref(Paths.DATABASE).withClass("link"),
       table == null ? text("") : each(text(" › "), a(table.name()).withHref(address(table.name())).withClass("link"))).withClass("explain");
   }
 
@@ -207,14 +205,14 @@ public class DatabasePage
     return URLEncoder.encode(s, StandardCharsets.UTF_8);
   }
 
-  private static String count(int n, String what)
+  private static String count(int rows)
   {
-    return String.format(Locale.US, "%,d %s%s", n, what, n == 1 ? "" : "s");
+    return rows == 1 ? DATABASE_ROW.of() : DATABASE_ROWS.of(rows);
   }
 
   private static String size(long bytes)
   {
     long kb = Math.ceilDiv(bytes, 1024L);
-    return kb < 1024 ? kb + " KB" : String.format(Locale.US, "%.1f MB", kb / 1024.0);
+    return kb < 1024 ? SIZE_KB.of(kb) : SIZE_MB.of(kb / 1024.0);
   }
 }

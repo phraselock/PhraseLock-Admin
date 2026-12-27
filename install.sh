@@ -164,6 +164,7 @@ E_LOGIN_TOKEN="true"
 E_DB_FILE=""
 E_WEBAUTHN="true"
 E_RPID=""
+E_LANGUAGE="en"
 E_SIGNCOUNT=""
 E_KEEPASS_ENABLED="true"
 E_JWT=""
@@ -192,6 +193,7 @@ if [[ -f "$APP_PROPS" ]]; then
   E_WEBAUTHN=$(_get webauthn.enabled "$APP_PROPS" "true")
   E_SIGNCOUNT=$(_get webauthn.signcount.check "$APP_PROPS" "")
   E_RPID=$(_get webauthn.rpid "$APP_PROPS" "")
+  E_LANGUAGE=$(_get ui.language "$APP_PROPS" "en")
   E_KEEPASS_ENABLED=$(_get bes.keepass.enabled "$APP_PROPS" "true")
   E_JWT=$(_get pl.core.jwt "$APP_PROPS" "")
   E_CORE_URL=$(_get pl.core.url "$APP_PROPS" "")
@@ -489,6 +491,10 @@ ca.directory=./certs/CA/service
 
 # plp-core: JWT of this installation (request one from PhraseLock if empty).
 pl.core.jwt=${PL_CORE_JWT}
+
+# Language of the admin UI: en, de, or the language of a file text_<language>.properties next to the JAR.
+# Takes effect after a restart.
+ui.language=${E_LANGUAGE}
 
 # Database with all data of plp-admin: users, SmartCards with certificates and private keys, KeePass, FIDO.
 # db.type: sqlite

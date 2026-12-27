@@ -3,25 +3,25 @@ package plp.ui;
 /** What the tables are for, in the order of the page Database. A table without an entry here appears under "Other". */
 enum DatabaseTable
 {
-  USERS          (Group.USERS,      "The persons. SmartCards, KeePass users and FIDO keys refer to them. webauthn_id is the user ID on their FIDO keys, reg_token an open registration code."),
-  SMARTCARD_USERS(Group.SMARTCARDS, "The SmartCards with their Windows account."),
-  SMARTCARD_CERTS(Group.SMARTCARDS, "Certificates of the SmartCards with their private keys. The revocation list is made from the rows with status revoked."),
-  KEY_ENCRYPTION (Group.SMARTCARDS, "Encryption of the private keys in smartcard_certs: one row if a password is set. wrapped_key is encrypted with this password."),
-  KEEPASS_USERS  (Group.KEEPASS,    "The users of the KeePass sync."),
-  PEER_CONFIG    (Group.KEEPASS,    "Public keys of the phones for the KeePass sync."),
-  CREDENTIALS    (Group.FIDO,       "The registered FIDO keys, public keys only."),
-  DEVICE_CERTS   (Group.DEVICES,    "Certificates issued to phones and PCs for the MQTT broker, without private keys."),
-  ADMIN_SESSIONS (Group.SYSTEM,     "Who is signed in to this admin console, with a FIDO key or, without user_id, with the admin token. id is a hash, it cannot be used to sign in.");
+  USERS          (Group.USERS,      Text.TABLE_USERS),
+  SMARTCARD_USERS(Group.SMARTCARDS, Text.TABLE_SMARTCARD_USERS),
+  SMARTCARD_CERTS(Group.SMARTCARDS, Text.TABLE_SMARTCARD_CERTS),
+  KEY_ENCRYPTION (Group.SMARTCARDS, Text.TABLE_KEY_ENCRYPTION),
+  KEEPASS_USERS  (Group.KEEPASS,    Text.TABLE_KEEPASS_USERS),
+  PEER_CONFIG    (Group.KEEPASS,    Text.TABLE_PEER_CONFIG),
+  CREDENTIALS    (Group.FIDO,       Text.TABLE_CREDENTIALS),
+  DEVICE_CERTS   (Group.DEVICES,    Text.TABLE_DEVICE_CERTS),
+  ADMIN_SESSIONS (Group.SYSTEM,     Text.TABLE_ADMIN_SESSIONS);
 
   enum Group
   {
-    USERS("Users", "users"), SMARTCARDS("SmartCards", "identification-card"), KEEPASS("KeePass", "vault"), FIDO("FIDO", "key"),
-    DEVICES("Devices", "device-mobile"), SYSTEM("System", "sliders-horizontal"), OTHER("Other", "table");
+    USERS(Text.USERS, "users"), SMARTCARDS(Text.SMARTCARDS, "identification-card"), KEEPASS(Text.KEEPASS, "vault"), FIDO(Text.FIDO, "key"),
+    DEVICES(Text.DATABASE_DEVICES, "device-mobile"), SYSTEM(Text.DATABASE_SYSTEM, "sliders-horizontal"), OTHER(Text.DATABASE_OTHER, "table");
 
-    final String title;
+    final Text   title;
     final String icon;
 
-    Group(String title, String icon)
+    Group(Text title, String icon)
     {
       this.title = title;
       this.icon  = icon;
@@ -29,9 +29,9 @@ enum DatabaseTable
   }
 
   final Group  group;
-  final String purpose;
+  final Text   purpose;
 
-  DatabaseTable(Group group, String purpose)
+  DatabaseTable(Group group, Text purpose)
   {
     this.group   = group;
     this.purpose = purpose;
@@ -53,7 +53,7 @@ enum DatabaseTable
   static String purposeOf(String table)
   {
     DatabaseTable t = of(table);
-    return t == null ? "" : t.purpose;
+    return t == null ? "" : t.purpose.of();
   }
 
   /** Position on the page. */

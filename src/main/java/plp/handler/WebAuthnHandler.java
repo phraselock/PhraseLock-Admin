@@ -2,6 +2,8 @@ package plp.handler;
 
 import io.javalin.config.JavalinConfig;
 import plp.config.Paths;
+import plp.ui.Page;
+import plp.ui.PublicPage;
 import plp.ui.WebAuthn;
 
 /**
@@ -12,6 +14,16 @@ public class WebAuthnHandler
 {
   public void registerRoutes(JavalinConfig config)
   {
+    for (String file : PublicPage.FILES)
+    {
+      config.routes.get(Paths.WEBAUTHN + "/" + file, ctx ->
+      {
+        ctx.contentType(Page.CONTENT_TYPE);
+        ctx.header("Cache-Control", "no-cache");
+        ctx.result(PublicPage.render(file));
+      });
+    }
+
     config.routes.get(Paths.WEBAUTHN_DOMAIN, WebAuthn::domain);
 
     config.routes.post(Paths.WEBAUTHN_REGISTER_START,  ctx ->

@@ -9,7 +9,7 @@ import static org.junit.jupiter.api.Assertions.fail;
 public final class Html
 {
   /** The row below a list that creates an entry. */
-  private static final Pattern NEW_ENTRY = Pattern.compile("New (User|SmartCard|KeePass User)");
+  private static final Pattern NEW_ENTRY = Pattern.compile("New (User|SmartCard|KeePass user)");
 
   private Html() {}
 

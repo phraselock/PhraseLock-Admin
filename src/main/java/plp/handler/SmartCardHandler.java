@@ -18,6 +18,7 @@ import plp.lib.UserStore;
 import plp.ui.ErrorCode;
 import plp.ui.Page;
 import plp.ui.SmartCardPage;
+import plp.ui.Text;
 
 
 import com.google.zxing.BarcodeFormat;
@@ -37,8 +38,6 @@ import java.util.Properties;
 
 public class SmartCardHandler
 {
-  private static final String CERT_NOT_AVAILABLE = "certificate not found, revoked or no stored key";
-
   private static final String PAGE = Paths.SMARTCARD;
 
   public void registerRoutes(JavalinConfig config)
@@ -100,7 +99,7 @@ public class SmartCardHandler
         SmartCardCertStore.Cert cert = SmartCardCertStore.getInstance().findBySerial(ctx.queryParam("serial"));
         if (cert == null || !cert.deliverable() || !SmartCardCertStore.ACTIVE.equals(cert.status()))
         {
-          ctx.status(HttpStatus.NOT_FOUND).result(CERT_NOT_AVAILABLE);
+          ctx.status(HttpStatus.NOT_FOUND).result(Text.CARD_CERT_NOT_AVAILABLE.of());
           return;
         }
         int ttl = SmartCardConfig.tokenTtlMinutes();
@@ -176,7 +175,7 @@ public class SmartCardHandler
         SmartCardCertStore.KeyCert kc = cert != null ? SmartCardCertStore.getInstance().getKeyCert(cert.serialHex()) : null;
         if (password == null || password.isEmpty() || kc == null || !SmartCardCertStore.ACTIVE.equals(cert.status()))
         {
-          ctx.status(HttpStatus.NOT_FOUND).result(CERT_NOT_AVAILABLE);
+          ctx.status(HttpStatus.NOT_FOUND).result(Text.CARD_CERT_NOT_AVAILABLE.of());
           return;
         }
         byte[] p12 = SmartCardCert.load().buildPkcs12(kc.keyPem(), kc.certPem(), password);
@@ -221,7 +220,7 @@ public class SmartCardHandler
   private static boolean refusedWhileLocked(io.javalin.http.Context ctx)
   {
     if (!KeyProtection.getInstance().isLocked()) return false;
-    ctx.status(HttpStatus.CONFLICT).result(ErrorCode.KEYS_LOCKED.message);
+    ctx.status(HttpStatus.CONFLICT).result(ErrorCode.KEYS_LOCKED.message());
     return true;
   }
 

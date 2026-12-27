@@ -28,6 +28,7 @@ public final class ConfigKeys
   public static final String WEBAUTHN_ENABLED         = "webauthn.enabled";
   public static final String WEBAUTHN_RPID            = "webauthn.rpid";
   public static final String WEBAUTHN_SIGNCOUNT_CHECK = "webauthn.signcount.check";
+  public static final String UI_LANGUAGE              = "ui.language";
   public static final String BES_KEEPASS_ENABLED      = "bes.keepass.enabled";
 
   // ── smartcard.properties ──────────────────────────────────────────────────────
@@ -69,6 +70,7 @@ public final class ConfigKeys
   public static final String DEFAULT_SERVER_PORT                      = "7070";
   public static final String DEFAULT_SERVER_ALLOWED_IPS               = "127.0.0.1,::1,[0:0:0:0:0:0:0:1]";
   public static final String DEFAULT_ADMIN_LOGIN_TOKEN                = "true";
+  public static final String DEFAULT_UI_LANGUAGE                      = "en";
   public static final String DEFAULT_JETTY_MIN_THREADS                = "2";
   public static final String DEFAULT_JETTY_MAX_THREADS                = "10";
   public static final String DEFAULT_CA_DIRECTORY                     = "./certs/CA/service";

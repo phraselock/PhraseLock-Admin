@@ -10,6 +10,7 @@ import plp.lib.UserStore;
 import java.util.Properties;
 
 import static j2html.TagCreator.*;
+import static plp.ui.Text.*;
 
 public class KeePassPage
 {
@@ -26,14 +27,14 @@ public class KeePassPage
     boolean uuidOk = uuid.length() > 10 && !uuid.contains("x");
     String  fId    = selected != null ? String.valueOf(selected.id()) : "";
 
-    return Page.render(visitor, "KeePass Users", Paths.KEEPASS,
-      text("Each KeePass user gets the entries of the KeePass database that carry one of the tags. The QR code sets up the phone."),
+    return Page.render(visitor, KEEPASS_USERS.of(), Paths.KEEPASS,
+      text(KEEPASS_USERS_EXPLAIN.of()),
       SCRIPT,
 
       // ── Status ──────────────────────────────────────────────────────────
       div().withClass("states").with(
-        Page.state(keysOk, "Signature keys: " + (keysOk ? "OK" : "not configured")),
-        Page.state(uuidOk, "Service UUID: "   + (uuidOk ? "OK" : "not configured"))
+        Page.state(keysOk, (keysOk ? KEEPASS_KEYS_OK : KEEPASS_KEYS_MISSING).of()),
+        Page.state(uuidOk, (uuidOk ? KEEPASS_UUID_OK : KEEPASS_UUID_MISSING).of())
       ),
       Page.errorNote(ErrorCode.of(error)),
 
@@ -41,49 +42,49 @@ public class KeePassPage
 
         // ── Search + list ─────────────────────────────────────────────────
         div(
-          Page.searchField(Paths.KEEPASS, Paths.PARAM_SEARCH, search, "Search name, email or tags…", LIST,
+          Page.searchField(Paths.KEEPASS, Paths.PARAM_SEARCH, search, KEEPASS_USERS_SEARCH.of(), LIST,
             Page.hiddenSelect(selected != null ? selected.id() : 0)),
           div().withClass("group").with(
-            Page.results(LIST, users, search, text("No KeePass users yet."), u ->
+            Page.results(LIST, users, search, text(KEEPASS_USERS_NONE.of()), u ->
               Page.linkRow(Paths.select(Paths.KEEPASS, u.id(), search), "vault", u.name(), u.qrLabel().isBlank() ? u.email() : u.qrLabel())
                 .withClass(selected != null && selected.id() == u.id() ? "row selected" : "row")),
             a().withHref(Paths.KEEPASS).withClass("row")
-              .with(Page.rowStart("plus", "New KeePass User", span("Create an entry")))
+              .with(Page.rowStart("plus", KEEPASS_USER_NEW.of(), span(CREATE_ENTRY.of())))
           )
         ),
 
         div(
           // ── Form ────────────────────────────────────────────────────────
-          Page.groupTitle(selected != null ? "Edit KeePass User" : "New KeePass User"),
+          Page.groupTitle((selected != null ? KEEPASS_USER_EDIT : KEEPASS_USER_NEW).of()),
           form().withMethod("post").withAction(Paths.KEEPASS_SAVE).withClass("group pad").with(
             input().withType("hidden").withName("id").withId("f-id").withValue(fId),
             div().withClass("fields").with(
-              Page.field("name",  "Name",  selected != null ? selected.name()  : "", "e.g. Jane Doe", false),
-              Page.field("email", "Email", selected != null ? selected.email() : "", "e.g. jane.doe@company.com", false),
+              Page.field("name",  NAME.of(),  selected != null ? selected.name()  : "", NAME_EXAMPLE.of(), false),
+              Page.field("email", EMAIL.of(), selected != null ? selected.email() : "", EMAIL_EXAMPLE.of(), false),
               div().withClass("wide").with(
-                label("Label (name field on your smartphone)").attr("for", "f-qrlabel"),
+                label(KEEPASS_LABEL.of()).attr("for", "f-qrlabel"),
                 input().withType("text").withName("qr_label").withId("f-qrlabel")
-                  .withValue(selected != null ? selected.qrLabel() : "").withPlaceholder("e.g. KeePass-Office")
+                  .withValue(selected != null ? selected.qrLabel() : "").withPlaceholder(KEEPASS_LABEL_EXAMPLE.of())
               ),
               div().withClass("wide").with(
-                label("KeePass filter tags (one per line)").attr("for", "f-tags"),
+                label(KEEPASS_TAGS.of()).attr("for", "f-tags"),
                 textarea().withName("tags").withId("f-tags").attr("rows", "4")
                   .withText(selected != null ? tagsToLines(selected.tags()) : "")
               )
             ),
             div().withClass("actions").with(
-              button("Save").withType("submit").withClass("button main"),
-              button(Icon.of("qr-code"), text("Generate QR Code")).withType("button").withClass("button")
+              button(SAVE.of()).withType("submit").withClass("button main"),
+              button(Icon.of("qr-code"), text(KEEPASS_QR.of())).withType("button").withClass("button")
                 .withId("keepass-qr").attr("data-url", Paths.KEEPASS_QR),
-              selected == null ? text("") : button(Icon.of("copy"), text("Clone")).withType("button").withClass("button")
+              selected == null ? text("") : button(Icon.of("copy"), text(KEEPASS_CLONE.of())).withType("button").withClass("button")
                 .withId("keepass-clone"),
               selected == null ? text("") : Page.createUserButton(owner),
-              selected == null ? text("") : span(text("Updated " + selected.updatedAt()), Page.userLink(owner))
+              selected == null ? text("") : span(text(UPDATED_AT.of(selected.updatedAt())), Page.userLink(owner))
                 .withClass("muted"),
-              selected == null ? text("") : button(Icon.of("trash"), text("Delete")).withType("submit")
+              selected == null ? text("") : button(Icon.of("trash"), text(DELETE.of())).withType("submit")
                 .withClass("button danger push")
                 .attr("form", "user-delete")
-                .attr("data-confirm", "Delete KeePass user " + selected.name() + "?")
+                .attr("data-confirm", KEEPASS_DELETE_QUESTION.of(selected.name()))
             )
           ),
           selected == null ? text("") : Page.createUserForm(UserStore.KEEPASS, selected.id()),

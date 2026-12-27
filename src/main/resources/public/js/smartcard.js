@@ -1,14 +1,20 @@
-// SmartCards: QR code and P12 file of a certificate. The addresses are in data-url of the buttons.
+// SmartCards: QR code and P12 file of a certificate. The addresses and texts are in data-... of the buttons.
 
-function downloadP12(url, serial, upn)
+function showError(btn, e)
 {
-  var pw = prompt('Password for the PKCS#12 of ' + upn + ':');
+  alert(btn.dataset.error.replace('{0}', function () { return e.message; }));
+}
+
+function downloadP12(btn)
+{
+  var upn = btn.dataset.upn;
+  var pw  = prompt(btn.dataset.question);
   if (!pw) return;
-  fetch(url,
+  fetch(btn.dataset.url,
     {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({ serial: serial, password: pw })
+      body: new URLSearchParams({ serial: btn.dataset.serial, password: pw })
     })
     .then(function (r) { return r.ok ? r.blob() : r.text().then(function (t) { throw new Error(t); }); })
     .then(function (b)
@@ -19,13 +25,13 @@ function downloadP12(url, serial, upn)
       a.click();
       URL.revokeObjectURL(a.href);
     })
-    .catch(function (e) { alert('Error: ' + e.message); });
+    .catch(function (e) { showError(btn, e); });
 }
 
-function genEnrollQR(url, serial)
+function genEnrollQR(btn)
 {
   var ttl = parseInt(document.getElementById('qr-ttl').value, 10) || 1;
-  fetch(url + '?serial=' + encodeURIComponent(serial) + '&ttl=' + ttl)
+  fetch(btn.dataset.url + '?serial=' + encodeURIComponent(btn.dataset.serial) + '&ttl=' + ttl)
     .then(function (r) { return r.ok ? r.json() : r.text().then(function (t) { throw new Error(t); }); })
     .then(function (d)
     {
@@ -34,17 +40,18 @@ function genEnrollQR(url, serial)
       img.style.display = 'block';
       document.getElementById('enroll-json').textContent = JSON.stringify(d.payload, null, 2);
       var e = new Date(Date.now() + ttl * 60000);
-      document.getElementById('enroll-exp').textContent = 'Valid until ' + e.toLocaleString();
+      var end = document.getElementById('enroll-exp');
+      end.textContent = end.dataset.text.replace('{0}', e.toLocaleString());
       openDialog('qr-modal');
     })
-    .catch(function (e) { alert('Error: ' + e.message); });
+    .catch(function (e) { showError(btn, e); });
 }
 
 document.querySelectorAll('.cert-qr').forEach(function (btn)
 {
-  btn.addEventListener('click', function () { genEnrollQR(btn.dataset.url, btn.dataset.serial); });
+  btn.addEventListener('click', function () { genEnrollQR(btn); });
 });
 document.querySelectorAll('.cert-p12').forEach(function (btn)
 {
-  btn.addEventListener('click', function () { downloadP12(btn.dataset.url, btn.dataset.serial, btn.dataset.upn); });
+  btn.addEventListener('click', function () { downloadP12(btn); });
 });

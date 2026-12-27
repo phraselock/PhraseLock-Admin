@@ -1,4 +1,4 @@
-// Login with a FIDO key. The addresses are in data-... of the button.
+// Login with a FIDO key. The addresses and texts are in data-... of the button.
 
 function bytes(s)
 {
@@ -23,7 +23,7 @@ async function signIn(btn)
   note.hidden  = true;
   try
   {
-    if (!window.PublicKeyCredential) throw new Error('FIDO keys need HTTPS and a domain name in the address.');
+    if (!window.PublicKeyCredential) throw new Error(btn.dataset.https);
     var r = await post(btn.dataset.options, {});
     if (!r.ok) throw new Error(await r.text());
     var o = await r.json();
@@ -54,8 +54,8 @@ async function signIn(btn)
   }
   catch (e)
   {
-    document.getElementById('login-error').textContent = 'Not signed in: ' +
-      (e.name === 'NotAllowedError' ? 'cancelled, timed out or no matching key.' : e.message);
+    var why = e.name === 'NotAllowedError' ? btn.dataset.cancelled : e.message;
+    document.getElementById('login-error').textContent = btn.dataset.failed.replace('{0}', function () { return why; });
     note.hidden  = false;
     btn.disabled = false;
   }

@@ -13,6 +13,7 @@ import plp.lib.AdminSessionDao;
 import plp.lib.UserStore;
 import plp.ui.LoginPage;
 import plp.ui.Page;
+import plp.ui.Text;
 import plp.ui.Visitor;
 import plp.ui.WebAuthn;
 
@@ -60,7 +61,7 @@ public class LoginHandler
       if (id == null || !startSession(ctx, id))
       {
         Log.i("[LoginHandler] Sign-in refused, not an administrator");
-        ctx.status(HttpStatus.FORBIDDEN).result("This user is not an administrator.");
+        ctx.status(HttpStatus.FORBIDDEN).result(Text.LOGIN_NOT_ADMIN.of());
         return;
       }
       Log.i("[LoginHandler] Administrator signed in: id=" + id);
@@ -100,7 +101,7 @@ public class LoginHandler
     String dest = ctx.header("Sec-Fetch-Dest");
     if (dest != null && !dest.equals("document"))
     {
-      ctx.status(HttpStatus.UNAUTHORIZED).result("The session has expired. Reload the page and sign in again.");
+      ctx.status(HttpStatus.UNAUTHORIZED).result(Text.LOGIN_EXPIRED.of());
       ctx.skipRemainingHandlers();
       return;
     }

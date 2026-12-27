@@ -1,6 +1,7 @@
 package plp.ui;
 
 import j2html.tags.DomContent;
+import plp.config.ConfigKeys;
 import plp.config.Paths;
 import plp.crypto.CertificateFile;
 import plp.crypto.KeyFile;
@@ -10,24 +11,25 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static j2html.TagCreator.*;
+import static plp.ui.Text.*;
 
 /** The CAs, each with its certificates and its private key: read from the file, entered here, or missing. */
 public class AuthorityPage
 {
   public static String render(Visitor visitor, List<CertificateFile> authorities, ErrorCode error)
   {
-    return Page.render(visitor, "Certificate Authorities", Paths.AUTHORITY,
-      text("Who signs the certificates, and whether the private key for it is available."), "authority.js",
+    return Page.render(visitor, AUTHORITIES.of(), Paths.AUTHORITY,
+      text(AUTHORITIES_EXPLAIN.of()), "authority.js",
       Page.errorNote(error),
       each(authorities, AuthorityPage::authority));
   }
 
   private static DomContent authority(CertificateFile ca)
   {
-    if (ca.error() != null) return each(Page.groupTitle(ca.purpose().label), div().withClass("group").with(CertificatePage.errorRow(ca)));
+    if (ca.error() != null) return each(Page.groupTitle(ca.purpose().label.of()), div().withClass("group").with(CertificatePage.errorRow(ca)));
     boolean available = ca.key() != null;
     return each(
-      Page.groupTitle(ca.purpose().label),
+      Page.groupTitle(ca.purpose().label.of()),
       div().withId(ca.id()).withClass("group")
         .with(certificates(ca))
         .with(keyRow(ca, available), available ? text("") : keyForm(ca)));
@@ -41,10 +43,10 @@ public class AuthorityPage
     {
       boolean signs = rows.isEmpty();
       boolean root  = CertificateFile.isRoot(c);
-      String  above = root ? (signs ? "No intermediate" : "Root") : CertificatePage.issuer(c);
-      rows.add(CertificatePage.row("certificate", CertificatePage.nameOf(c), (signs ? ca.purpose().task : "Signs the intermediate") + " · " + above, CertificatePage.endOf(c),
+      String  above = root ? ((signs ? AUTHORITY_NO_INTERMEDIATE : AUTHORITY_ROOT).of()) : CertificatePage.issuer(c);
+      rows.add(CertificatePage.row("certificate", CertificatePage.nameOf(c), (signs ? ca.purpose().task : AUTHORITY_ROOT_TASK).of() + " · " + above, CertificatePage.endOf(c),
         signs && ca.renewCommand() != null && CertificatePage.expiresSoon(CertificatePage.endOf(c))
-          ? each(span("Renew it on the server as root:"), span(ca.renewCommand()).withClass("mono")) : text(""),
+          ? each(span(AUTHORITY_RENEW.of()), span(ca.renewCommand()).withClass("mono")) : text(""),
         !signs && root && ca.rootKey() != null ? rootKey(ca.rootKey()) : text("")));
     }
     return rows;
@@ -55,21 +57,21 @@ public class AuthorityPage
   private static DomContent keyRow(CertificateFile ca, boolean available)
   {
     KeyFile file = ca.signingKey();
-    DomContent state = ca.isKeyEntered() ? state("", "Entered, in memory only")
-      : available ? state("ok", "Read from file")
-      : state("bad", "Missing");
-    String detail = ca.isKeyEntered() ? "Until \"Forget key\" is pressed or plp-admin restarts"
+    DomContent state = ca.isKeyEntered() ? state("", AUTHORITY_KEY_ENTERED.of())
+      : available ? state("ok", AUTHORITY_KEY_FILE.of())
+      : state("bad", AUTHORITY_KEY_MISSING.of());
+    String detail = ca.isKeyEntered() ? AUTHORITY_KEY_UNTIL.of(AUTHORITY_KEY_FORGET.of())
       : available ? file.path().toString()
-      : file == null ? "ca.key is not set"
-      : !file.isOnServer() ? "No file " + file.path()
-      : !file.isReadable() ? "plp-admin has no right to read " + file.path()
-      : "Has a password or does not belong to this CA: " + file.path();
+      : file == null ? AUTHORITY_KEY_NOT_SET.of(ConfigKeys.CA_KEY)
+      : !file.isOnServer() ? AUTHORITY_KEY_NO_FILE.of(file.path())
+      : !file.isReadable() ? AUTHORITY_KEY_NO_RIGHT.of(file.path())
+      : AUTHORITY_KEY_WRONG.of(file.path());
 
-    return div().withClass("row").with(Page.rowStart("key", "Private key of " + CertificatePage.nameOf(ca.certificates().get(0)), span(ca.purpose().keyUse), span(detail),
-        ca.purpose() == CertificateFile.Purpose.API && file.isOnServer() ? deleteHint("The file does not have to stay here.", file) : text("")))
+    return div().withClass("row").with(Page.rowStart("key", AUTHORITY_KEY_OF.of(CertificatePage.nameOf(ca.certificates().get(0))), span(ca.purpose().keyUse.of()), span(detail),
+        ca.purpose() == CertificateFile.Purpose.API && file.isOnServer() ? deleteHint(AUTHORITY_KEY_NOT_NEEDED.of(), file) : text("")))
       .with(state, ca.isKeyEntered()
         ? form().withMethod("post").withAction(Paths.AUTHORITY_KEY_FORGET).with(Page.hidden("ca", ca.id()),
-            button("Forget key").withType("submit").withClass("button small danger"))
+            button(AUTHORITY_KEY_FORGET.of()).withType("submit").withClass("button small danger"))
         : text(""));
   }
 
@@ -81,29 +83,29 @@ public class AuthorityPage
       Page.hidden("ca", ca.id()),
       div().withClass("fields").with(
         div(
-          label("Private key").attr("for", key),
-          textarea().withName("key").withId(key).withClass("mono").withPlaceholder("Drop the .key file here or paste its text")
+          label(PRIVATE_KEY.of()).attr("for", key),
+          textarea().withName("key").withId(key).withClass("mono").withPlaceholder(AUTHORITY_KEY_DROP.of())
             .attr("autocomplete", "off").attr("spellcheck", "false").isRequired()
         ).withClass("wide"),
         div(
-          label("Password of the key, if it has one").attr("for", password),
+          label(AUTHORITY_KEY_PASSWORD.of()).attr("for", password),
           input().withType("password").withName("password").withId(password).attr("autocomplete", "off"))
       ),
       input().withType("file").attr("hidden"),
       div().withClass("actions").with(
-        button("Use this key").withType("submit").withClass("button main"),
-        button("Choose file…").withType("button").withClass("button key-choose"))
+        button(AUTHORITY_KEY_USE.of()).withType("submit").withClass("button main"),
+        button(AUTHORITY_KEY_CHOOSE.of()).withType("button").withClass("button key-choose"))
     );
   }
 
   private static DomContent rootKey(KeyFile key)
   {
-    return key.isOnServer() ? deleteHint("Its private key is still on this server.", key) : state("ok", "Its private key is not on this server");
+    return key.isOnServer() ? deleteHint(AUTHORITY_ROOT_KEY_HERE.of(), key) : state("ok", AUTHORITY_ROOT_KEY_AWAY.of());
   }
 
   private static DomContent deleteHint(String why, KeyFile key)
   {
-    return each(state("", why + " Copy it to a safe place, then delete it as root:"),
+    return each(state("", why + " " + AUTHORITY_KEY_DELETE.of()),
       span(key.deleteCommand()).withClass("mono"));
   }
 

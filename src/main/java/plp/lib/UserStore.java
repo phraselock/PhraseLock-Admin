@@ -3,8 +3,6 @@ package plp.lib;
 import com.ipoxo.plcore.lib.Log;
 
 import java.sql.SQLException;
-import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 /**
  * The persons: one entry each, with name and email only. What a person uses (SmartCard, KeePass, FIDO)
@@ -34,19 +32,6 @@ public class UserStore
   public record References(int smartcards, int keepass, int fidoKeys)
   {
     public boolean isEmpty() { return smartcards + keepass + fidoKeys == 0; }
-
-    /** For example "SmartCard, 2 KeePass users, 5 FIDO keys"; empty if there are none. */
-    public String text()
-    {
-      return Stream.of(count(smartcards, "SmartCard", "SmartCards"), count(keepass, "KeePass user", "KeePass users"),
-          count(fidoKeys, "FIDO key", "FIDO keys"))
-        .filter(s -> !s.isEmpty()).collect(Collectors.joining(", "));
-    }
-
-    private static String count(int n, String one, String many)
-    {
-      return n == 0 ? "" : n + " " + (n == 1 ? one : many);
-    }
   }
 
   /** A person in the list. */

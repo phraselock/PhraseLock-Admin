@@ -5,6 +5,7 @@ import plp.config.Paths;
 import java.util.List;
 
 import static j2html.TagCreator.*;
+import static plp.ui.Text.*;
 
 public class ConfigPage
 {
@@ -12,39 +13,39 @@ public class ConfigPage
 
   public static String renderHub(Visitor visitor)
   {
-    return Page.render(visitor, "Overview", Paths.CONFIG,
-      text("Users, devices and settings of this Phrase-Lock server."), null,
+    return Page.render(visitor, OVERVIEW.of(), Paths.CONFIG,
+      text(OVERVIEW_EXPLAIN.of()), null,
       div().withClass("columns").with(
         section(
-          Page.groupTitle("Users and devices"),
+          Page.groupTitle(OVERVIEW_USERS_DEVICES.of()),
           div().withClass("group").with(
-            Page.linkRow(Paths.USER, "users", "Users",
-              "The persons, with SmartCard, KeePass and FIDO keys"),
-            Page.linkRow(Paths.SMARTCARD, "identification-card", "SmartCards",
-              "Issue, deliver and revoke card certificates"),
-            Page.linkRow(Paths.KEEPASS, "vault", "KeePass Users",
-              "Label, tags and QR code for the phone"),
-            Page.linkRow(Paths.FIDO, "key", "FIDO Keys",
-              "Registration codes and registered keys"),
-            Page.linkRow(Paths.AUTHORITY, "seal-check", "Certificate Authorities",
-              "Who signs, until when, and the private keys for it"),
-            Page.linkRow(Paths.CERTIFICATE, "certificate", "Certificates",
-              "Which devices have one, new .p12 for PC, Mac and browser"),
-            Page.linkRow(Paths.KEEPASS_DEVICE, "device-mobile", "KeePass Devices",
-              "Stored keys of the synchronized phones")
+            Page.linkRow(Paths.USER, "users", USERS.of(),
+              OVERVIEW_USERS.of()),
+            Page.linkRow(Paths.SMARTCARD, "identification-card", SMARTCARDS.of(),
+              OVERVIEW_SMARTCARDS.of()),
+            Page.linkRow(Paths.KEEPASS, "vault", KEEPASS_USERS.of(),
+              OVERVIEW_KEEPASS_USERS.of()),
+            Page.linkRow(Paths.FIDO, "key", FIDO_KEYS.of(),
+              OVERVIEW_FIDO_KEYS.of()),
+            Page.linkRow(Paths.AUTHORITY, "seal-check", AUTHORITIES.of(),
+              OVERVIEW_AUTHORITIES.of()),
+            Page.linkRow(Paths.CERTIFICATE, "certificate", CERTIFICATES.of(),
+              OVERVIEW_CERTIFICATES.of()),
+            Page.linkRow(Paths.KEEPASS_DEVICE, "device-mobile", KEEPASS_DEVICES.of(),
+              OVERVIEW_KEEPASS_DEVICES.of())
           )
         ),
         section(
-          Page.groupTitle("Configuration"),
+          Page.groupTitle(CONFIGURATION.of()),
           div().withClass("group").with(
-            Page.linkRow(Paths.APPLICATION_CONFIG, "sliders-horizontal", "Application",
-              "Port, IP allowlist, CA directory, plp-core connection"),
-            Page.linkRow(Paths.MQTT_CONFIG, "cloud", "MQTT",
-              "Broker URL, TLS certificates, ECC signature keys"),
-            Page.linkRow(Paths.SMARTCARD_CONFIG, "certificate", "SmartCard",
-              "CA, certificate type, QR token and CRL"),
-            Page.linkRow(Paths.KEEPASS_CONFIG, "vault", "KeePass",
-              "Service UUID, database path, master password")
+            Page.linkRow(Paths.APPLICATION_CONFIG, "sliders-horizontal", APPLICATION.of(),
+              OVERVIEW_APPLICATION.of()),
+            Page.linkRow(Paths.MQTT_CONFIG, "cloud", MQTT.of(),
+              OVERVIEW_MQTT.of()),
+            Page.linkRow(Paths.SMARTCARD_CONFIG, "certificate", SMARTCARD.of(),
+              OVERVIEW_SMARTCARD.of()),
+            Page.linkRow(Paths.KEEPASS_CONFIG, "vault", KEEPASS.of(),
+              OVERVIEW_KEEPASS.of())
           )
         )
       )
@@ -66,18 +67,18 @@ public class ConfigPage
     boolean saved)
   {
     return Page.render(visitor, pageTitle, currentPath,
-      span(text("Configuration file: "), span(filename).withClass("mono"),
-        text(exists ? "" : " (does not exist yet, these are the defaults; Save creates it)")), null,
+      span(Page.textWith(CONFIG_FILE, span(filename).withClass("mono")),
+        text(exists ? "" : " " + CONFIG_FILE_NEW.of())), null,
 
       saved && warnings.isEmpty()
-        ? div(Icon.of("check"), span("Saved successfully.")).withClass("note ok")
+        ? div(Icon.of("check"), span(CONFIG_SAVED.of())).withClass("note ok")
         : text(""),
 
       !warnings.isEmpty()
         ? div().withClass("note warn").with(
             Icon.of("warning"),
             div(
-              b(saved ? "Saved — with warnings:" : "Warnings:"),
+              b((saved ? CONFIG_SAVED_WARNINGS : CONFIG_WARNINGS).of()),
               ul(each(warnings, w -> li(w)))
             ))
         : text(""),
@@ -89,7 +90,7 @@ public class ConfigPage
           .attr("aria-label", filename)
           .withText(content),
         div().withClass("actions").withStyle("margin-top:14px;").with(
-          button("Save").withType("submit").withClass("button main")
+          button(SAVE.of()).withType("submit").withClass("button main")
         )
       )
     );

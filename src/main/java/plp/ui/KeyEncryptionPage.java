@@ -5,34 +5,33 @@ import plp.config.Paths;
 import plp.lib.KeyProtection;
 
 import static j2html.TagCreator.*;
+import static plp.ui.Text.*;
 
 /** Encryption of the private keys of the SmartCards in the database and the password for it. Opened from the page SmartCards. */
 public class KeyEncryptionPage
 {
-  private static final String TITLE = "SmartCard Key Encryption";
-
   /** Row for the page SmartCards that shows the state and opens this page. */
   static DomContent link(KeyProtection.State state, int keys)
   {
     return a().withHref(Paths.KEY_ENCRYPTION).withClass("row")
-      .with(Page.rowStart("lock-key", TITLE, span(state == KeyProtection.State.LOCKED
-        ? "Enter the password to issue SmartCards or to use QR code and P12" : count(keys))))
+      .with(Page.rowStart("lock-key", ENCRYPTION.of(), span(state == KeyProtection.State.LOCKED
+        ? ENCRYPTION_LOCKED_HINT.of() : count(keys))))
       .with(state(state), Icon.of("caret-right"));
   }
 
   /** changedAt: when the password was set, null without one. */
   public static String render(Visitor visitor, KeyProtection.State state, int keys, String changedAt, ErrorCode error)
   {
-    return Page.render(visitor, TITLE, Paths.SMARTCARD,
-      text("A password protects the private keys of the SmartCards in the database, for example in a copy or a backup of it."), null,
+    return Page.render(visitor, ENCRYPTION.of(), Paths.SMARTCARD,
+      text(ENCRYPTION_EXPLAIN.of()), null,
       Page.errorNote(error),
-      Page.groupTitle("Private keys of the SmartCards"),
+      Page.groupTitle(ENCRYPTION_KEYS.of()),
       div().withClass("group").with(
         div().withClass("row").with(Page.rowStart("lock-key", count(keys),
-          span(explain(state)), changedAt == null ? text("") : span("Password set " + changedAt))).with(state(state), state == KeyProtection.State.OPEN ? forget() : text("")),
+          span(explain(state)), changedAt == null ? text("") : span(ENCRYPTION_SET_AT.of(changedAt)))).with(state(state), state == KeyProtection.State.OPEN ? forget() : text("")),
         switch (state)
         {
-          case OFF    -> newPassword(Paths.KEY_ENCRYPTION_SET, false, "Encrypt keys");
+          case OFF    -> newPassword(Paths.KEY_ENCRYPTION_SET, false, ENCRYPTION_ENCRYPT.of());
           case LOCKED -> unlock();
           case OPEN   -> text("");
         }
@@ -42,8 +41,8 @@ public class KeyEncryptionPage
         case OFF    -> text("");
         case LOCKED -> lost(keys);
         case OPEN   -> each(
-          Page.groupTitle("Change password"),
-          div().withClass("group").with(newPassword(Paths.KEY_ENCRYPTION_CHANGE, true, "Change password")));
+          Page.groupTitle(ENCRYPTION_CHANGE.of()),
+          div().withClass("group").with(newPassword(Paths.KEY_ENCRYPTION_CHANGE, true, ENCRYPTION_CHANGE.of())));
       }
     );
   }
@@ -52,9 +51,9 @@ public class KeyEncryptionPage
   {
     return switch (state)
     {
-      case OFF    -> "Anyone with a copy of the database can use them. With a password they are encrypted; plp-admin then asks for it after each start.";
-      case LOCKED -> "Until the password is entered, no SmartCard can be issued or delivered. Everything else works.";
-      case OPEN   -> "Readable for plp-admin until \"Forget password\" is pressed or it restarts, then the password is needed again.";
+      case OFF    -> ENCRYPTION_OFF_EXPLAIN.of();
+      case LOCKED -> ENCRYPTION_LOCKED_EXPLAIN.of();
+      case OPEN   -> ENCRYPTION_OPEN_EXPLAIN.of(ENCRYPTION_FORGET.of());
     };
   }
 
@@ -62,52 +61,51 @@ public class KeyEncryptionPage
   {
     return switch (state)
     {
-      case OFF    -> span("Not encrypted").withClass("state bad");
-      case LOCKED -> span("Locked").withClass("state bad");
-      case OPEN   -> span("Encrypted").withClass("state ok");
+      case OFF    -> span(ENCRYPTION_OFF.of()).withClass("state bad");
+      case LOCKED -> span(ENCRYPTION_LOCKED.of()).withClass("state bad");
+      case OPEN   -> span(ENCRYPTION_OPEN.of()).withClass("state ok");
     };
   }
 
   private static String count(int keys)
   {
-    return keys == 1 ? "1 private key" : keys + " private keys";
+    return keys == 1 ? ENCRYPTION_KEY.of() : ENCRYPTION_KEY_COUNT.of(keys);
   }
 
   private static DomContent forget()
   {
     return form().withMethod("post").withAction(Paths.KEY_ENCRYPTION_FORGET).with(
-      button("Forget password").withType("submit").withClass("button small"));
+      button(ENCRYPTION_FORGET.of()).withType("submit").withClass("button small"));
   }
 
   private static DomContent unlock()
   {
     return form().withMethod("post").withAction(Paths.KEY_ENCRYPTION_UNLOCK).withClass("pad").with(
-      div().withClass("fields").with(password("current", "Password", "current-password")),
-      div().withClass("actions").with(button("Unlock").withType("submit").withClass("button main")));
+      div().withClass("fields").with(password("current", PASSWORD.of(), "current-password")),
+      div().withClass("actions").with(button(ENCRYPTION_UNLOCK.of()).withType("submit").withClass("button main")));
   }
 
   private static DomContent newPassword(String action, boolean withCurrent, String label)
   {
     return form().withMethod("post").withAction(action).withClass("pad").with(
       div().withClass("fields").with(
-        withCurrent ? password("current", "Current password", "current-password").withClass("wide") : text(""),
-        password("next", "New password, at least " + KeyProtection.MIN_PASSWORD_LENGTH + " characters", "new-password"),
-        password("repeat", "Repeat the new password", "new-password")),
+        withCurrent ? password("current", ENCRYPTION_CURRENT.of(), "current-password").withClass("wide") : text(""),
+        password("next", ENCRYPTION_NEW.of(KeyProtection.MIN_PASSWORD_LENGTH), "new-password"),
+        password("repeat", ENCRYPTION_REPEAT.of(), "new-password")),
       div().withClass("actions").with(
         button(label).withType("submit").withClass("button main"),
-        span("Keep the password in a safe place, it cannot be recovered.").withClass("muted")));
+        span(ENCRYPTION_KEEP.of()).withClass("muted")));
   }
 
   private static DomContent lost(int keys)
   {
     return each(
-      Page.groupTitle("Lost password"),
+      Page.groupTitle(ENCRYPTION_LOST.of()),
       form().withMethod("post").withAction(Paths.KEY_ENCRYPTION_RESET).withClass("group pad").with(
-        p("Without the password the private keys are lost. Delete them to issue SmartCards again. SmartCards that are already on a phone " +
-          "keep working; another phone needs a new certificate."),
+        p(ENCRYPTION_LOST_EXPLAIN.of()),
         div().withClass("actions").with(
-          button(Icon.of("trash"), text("Delete private keys")).withType("submit").withClass("button danger")
-            .attr("data-confirm", "Delete " + (keys == 1 ? "the private key" : "all " + keys + " private keys") + " and the password? This cannot be undone."))));
+          button(Icon.of("trash"), text(ENCRYPTION_DELETE.of())).withType("submit").withClass("button danger")
+            .attr("data-confirm", keys == 1 ? ENCRYPTION_DELETE_KEY.of() : ENCRYPTION_DELETE_KEYS.of(keys)))));
   }
 
   private static j2html.tags.specialized.DivTag password(String name, String label, String autocomplete)

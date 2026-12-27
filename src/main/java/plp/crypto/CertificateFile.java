@@ -7,6 +7,7 @@ import plp.config.AppConfig;
 import plp.config.ConfigKeys;
 import plp.lib.ConfigPathResolver;
 import plp.lib.SmartCardConfig;
+import plp.ui.Text;
 
 import javax.security.auth.x500.X500Principal;
 import java.io.IOException;
@@ -36,17 +37,17 @@ public record CertificateFile(Purpose purpose, List<X509Certificate> certificate
 {
   public enum Purpose
   {
-    MQTT     ("MQTT",      "Signs the certificates of phones and PCs",             "Needed to register new phones and PCs"),
-    API      ("API",       "Signs the client certificate for PC, Mac and browser", "Needed to create a .p12 on the page Certificates"),
-    SMARTCARD("SmartCard", "Signs the card certificates",                          "Needed to issue and revoke cards"),
-    OWN      ("plp-admin", "For the MQTT broker",                                  "");
+    MQTT     (Text.MQTT,          Text.AUTHORITY_MQTT_TASK,  Text.AUTHORITY_MQTT_KEY),
+    API      (Text.AUTHORITY_API, Text.AUTHORITY_API_TASK,   Text.AUTHORITY_API_KEY),
+    SMARTCARD(Text.SMARTCARD,     Text.AUTHORITY_CARD_TASK,  Text.AUTHORITY_CARD_KEY),
+    OWN      (Text.PLP_ADMIN,     Text.CERTIFICATE_OWN_TASK, null);
 
-    public final String label;
-    public final String task;
-    /** What the private key is needed for. */
-    public final String keyUse;
+    public final Text label;
+    public final Text task;
+    /** What the private key is needed for, null for the certificate of plp-admin. */
+    public final Text keyUse;
 
-    Purpose(String label, String task, String keyUse)
+    Purpose(Text label, Text task, Text keyUse)
     {
       this.label  = label;
       this.task   = task;
@@ -72,7 +73,7 @@ public record CertificateFile(Purpose purpose, List<X509Certificate> certificate
     }
     catch (Exception ignored) {}   // reported below, there is no MQTT CA then
     if (result.stream().noneMatch(f -> f.purpose == Purpose.MQTT))
-      result.add(failed(Purpose.MQTT, "No " + CaKeyStore.INTERMEDIATE_START + CaKeyStore.MQTT_NAME + "<port>" + CaKeyStore.CERTIFICATE_END + " in " + directory));
+      result.add(failed(Purpose.MQTT, Text.CERTIFICATE_NO_FILE.of(CaKeyStore.INTERMEDIATE_START + CaKeyStore.MQTT_NAME + "<port>" + CaKeyStore.CERTIFICATE_END, directory)));
     result.sort(Comparator.comparing(CertificateFile::purpose));
 
     Properties smartCard = SmartCardConfig.load();
@@ -132,18 +133,18 @@ public record CertificateFile(Purpose purpose, List<X509Certificate> certificate
     Set<X509Certificate> certificates = new LinkedHashSet<>();   // ca.chain may contain ca.cert again
     for (Path file : files)
     {
-      if (!Files.isRegularFile(file)) return failed(purpose, "File not found: " + file);
+      if (!Files.isRegularFile(file)) return failed(purpose, Text.CERTIFICATE_NOT_FOUND.of(file));
       try (InputStream in = Files.newInputStream(file))
       {
         for (Certificate c : CertificateFactory.getInstance("X.509").generateCertificates(in)) certificates.add((X509Certificate) c);
       }
       catch (Exception e)
       {
-        return failed(purpose, "Cannot be read: " + file);
+        return failed(purpose, Text.CERTIFICATE_UNREADABLE.of(file));
       }
     }
     return certificates.isEmpty()
-      ? failed(purpose, "No certificate configured")
+      ? failed(purpose, Text.CERTIFICATE_NOT_SET.of())
       : new CertificateFile(purpose, List.copyOf(certificates), null, files[0], null, null, null);
   }
 

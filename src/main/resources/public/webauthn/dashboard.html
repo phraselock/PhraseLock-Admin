@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{LANGUAGE}}">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>FIDO2 – Dashboard</title>
+  <title>{{PASSKEY_DASHBOARD_TITLE}}</title>
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
@@ -133,27 +133,27 @@
 <body>
 <div class="card">
   <img src="img/logo.png" alt="Logo" class="logo">
-  <img src="img/passkey.png" alt="Passkey" class="passkey-icon">
+  <img src="img/passkey.png" alt="{{PASSKEY_ICON}}" class="passkey-icon">
 
-  <h1 id="heading">Welcome!</h1>
-  <p class="subtitle" id="subtitle">Verifying your session…</p>
+  <h1 id="heading">{{PASSKEY_WELCOME}}</h1>
+  <p class="subtitle" id="subtitle">{{PASSKEY_VERIFYING}}</p>
 
   <div class="info-block" id="info-block">
     <div class="info-row">
-      <span class="info-label">Display name</span>
+      <span class="info-label">{{PASSKEY_NAME}}</span>
       <span class="info-value" id="display-name">—</span>
     </div>
     <div class="info-row">
-      <span class="info-label">E-Mail</span>
+      <span class="info-label">{{PASSKEY_EMAIL}}</span>
       <span class="info-value" id="email">—</span>
     </div>
   </div>
 
-  <button id="btn-logout" style="display:none" onclick="doLogout()">Sign out</button>
+  <button id="btn-logout" style="display:none" onclick="doLogout()">{{SIGN_OUT}}</button>
 
   <div id="status" class="status"></div>
 </div>
-<p class="copyright">© 2026 iPoxo IT GmbH — All rights reserved</p>
+<p class="copyright">{{COPYRIGHT}}</p>
 
 <script>
   // ── Configuration ────────────────────────────────────────────────────────────
@@ -175,15 +175,15 @@
         return;
       }
       if (!res.ok) {
-        setStatus('Session check failed (' + res.status + ')', 'error');
+        setStatus({{PASSKEY_SESSION_FAILED}}.replace('{0}', res.status), 'error');
         return;
       }
 
       const data = await res.json();
-      const name = data.displayName || data.email || 'User';
+      const name = data.displayName || data.email || {{PASSKEY_USER}};
 
-      document.getElementById('heading').textContent     = 'Welcome, ' + name;
-      document.getElementById('subtitle').textContent    = 'You are signed in with a passkey.';
+      document.getElementById('heading').textContent     = {{PASSKEY_WELCOME_NAME}}.replace('{0}', () => name);
+      document.getElementById('subtitle').textContent    = {{PASSKEY_SIGNED_IN}};
       document.getElementById('display-name').textContent = data.displayName || '—';
       document.getElementById('email').textContent        = data.email || '—';
       document.getElementById('info-block').style.display = 'block';
@@ -197,7 +197,7 @@
   async function doLogout() {
     try {
       document.getElementById('btn-logout').disabled = true;
-      setStatus('Signing out…', 'info');
+      setStatus({{PASSKEY_SIGNING_OUT}}, 'info');
       await fetch(API_BASE + '/logout', { method: 'POST', credentials: 'same-origin' });
       window.location.href = 'login.html';
     } catch (err) {

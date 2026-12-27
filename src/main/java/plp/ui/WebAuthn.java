@@ -244,7 +244,7 @@ public class WebAuthn
     String regToken = ctx.sessionAttribute(ATTR_REG_TOKEN);
     if (regEmail == null || regToken == null || !PendingUserDao.isValidToken(regEmail, regToken))
     {
-      ctx.status(HttpStatus.FORBIDDEN).result("Registration token is no longer valid");
+      ctx.status(HttpStatus.FORBIDDEN).result(Text.PASSKEY_TOKEN_INVALID.of());
       return;
     }
 

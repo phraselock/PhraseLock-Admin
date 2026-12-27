@@ -10,6 +10,7 @@ import plp.lib.PendingUserDao;
 import java.util.List;
 
 import static j2html.TagCreator.*;
+import static plp.ui.Text.*;
 
 /** FIDO keys and registration codes of the persons. The persons themselves: UserPage. */
 public class FidoPage
@@ -25,17 +26,17 @@ public class FidoPage
 
   public static String renderUsers(Visitor visitor, Found<PendingUserDao.PendingUser> users, String search, String error)
   {
-    return Page.render(visitor, "FIDO Keys", Paths.FIDO,
-      each(text("Who may register a key, and the registration codes."),
-        AppConfig.isWebAuthnEnabled() ? each(text(" Registration page: "), registerLink(visitor)) : text("")), null,
+    return Page.render(visitor, FIDO_KEYS.of(), Paths.FIDO,
+      each(text(FIDO_EXPLAIN.of()),
+        AppConfig.isWebAuthnEnabled() ? each(text(" "), Page.textWith(FIDO_REGISTRATION_PAGE, registerLink(visitor))) : text("")), null,
       Page.errorNote(ErrorCode.of(error)), usersCard(users, search));
   }
 
   public static String renderUser(Visitor visitor, PendingUserDao.PendingUser u, List<CredentialDao.CredentialSummary> credentials)
   {
-    return Page.render(visitor, "FIDO Keys", Paths.FIDO,
-      span(a("← All users").withHref(Paths.FIDO).withClass("link"), text(" · User: "),
-        a(u.name()).withHref(Paths.select(Paths.USER, u.id())).withClass("link"), text(u.archived() ? " (archived)" : "")), SCRIPT,
+    return Page.render(visitor, FIDO_KEYS.of(), Paths.FIDO,
+      span(a(FIDO_ALL_USERS.of()).withHref(Paths.FIDO).withClass("link"), text(" · " + OWNER.of() + " "),
+        a(u.name()).withHref(Paths.select(Paths.USER, u.id())).withClass("link"), text(u.archived() ? " " + OWNER_ARCHIVED.of() : "")), SCRIPT,
       credentialsCard(u, credentials));
   }
 
@@ -44,18 +45,18 @@ public class FidoPage
   private static DomContent usersCard(Found<PendingUserDao.PendingUser> users, String search)
   {
     return div(
-      Page.searchField(Paths.FIDO, Paths.PARAM_SEARCH, search, "Search name or email…", LIST),
+      Page.searchField(Paths.FIDO, Paths.PARAM_SEARCH, search, USERS_SEARCH.of(), LIST),
       div().withClass("group").with(
         Page.results(LIST, users, search,
-          each(text("No users yet. Create them on the page "), a("Users").withHref(Paths.USER).withClass("link"), text(".")), FidoPage::userRow)
+          Page.textWith(FIDO_USERS_NONE, a(USERS.of()).withHref(Paths.USER).withClass("link")), FidoPage::userRow)
       )
     );
   }
 
   private static DomContent userRow(PendingUserDao.PendingUser u)
   {
-    String keys  = u.keyCount() == 1 ? "1 key" : u.keyCount() + " keys";
-    String email = u.email().isEmpty() ? "No email" : u.email();
+    String keys  = u.keyCount() == 1 ? FIDO_USER_KEY.of() : FIDO_USER_KEYS.of(u.keyCount());
+    String email = u.email().isEmpty() ? FIDO_USER_NO_EMAIL.of() : u.email();
     return div().withClass("row certificate").with(
       span(Icon.of("user")).withClass("tile"),
       span().withClass("text").with(
@@ -64,7 +65,7 @@ public class FidoPage
       ),
       codeCell(u, BACK_LIST),
       span().withClass("actions").with(
-        a("Keys").withHref(userUrl(u)).withClass("button small"),
+        a(FIDO_SHOW_KEYS.of()).withHref(userUrl(u)).withClass("button small"),
         u.email().isEmpty() ? text("") : newCodeForm(u, BACK_LIST)
       )
     );
@@ -76,12 +77,12 @@ public class FidoPage
                                             List<CredentialDao.CredentialSummary> credentials)
   {
     return div(
-      Page.groupTitle("Registered Keys"),
+      Page.groupTitle(FIDO_REGISTERED.of()),
       div().withClass("group").with(
         credentials.isEmpty()
-          ? p("No keys registered yet.").withClass("empty")
+          ? p(FIDO_REGISTERED_NONE.of()).withClass("empty")
           : table().withClass("keys").with(
-              thead(tr(th("Display name"), th("Authenticator"), th("Domain"), th("Registered"), th(""))),
+              thead(tr(th(FIDO_KEY_NAME.of()), th(FIDO_KEY_AUTHENTICATOR.of()), th(FIDO_KEY_DOMAIN.of()), th(FIDO_KEY_REGISTERED.of()), th(""))),
               tbody(each(credentials, c -> credentialRow(u, c)))
             )
       )
@@ -95,13 +96,13 @@ public class FidoPage
       td(
         b(name).withClass("dn-text"),
         input().withType("text").withClass("dn-input").withValue(name)
-          .attr("aria-label", "Display name").attr("hidden", "")
+          .attr("aria-label", FIDO_KEY_NAME.of()).attr("hidden", "")
       ),
       td(c.authenticator() != null ? c.authenticator() : "—"),
       td(c.domain() != null ? c.domain() : "—").withClass("domain"),
       td(formatDate(c.createdAt())).withClass("date"),
       td(span().withClass("actions").with(
-        button("Edit").withType("button")
+        button(EDIT.of()).withType("button")
           .withClass("button small btn-edit"),
         span().withClass("edit-actions").attr("hidden", "").with(
           form()
@@ -112,19 +113,19 @@ public class FidoPage
               input().withType("hidden").withName("id").withValue(String.valueOf(c.id())),
               input().withType("hidden").withName("user").withValue(String.valueOf(u.id())),
               input().withType("hidden").withName("displayName").withClass("dn-value"),
-              button("Save").withType("submit").withClass("button small main")
+              button(SAVE.of()).withType("submit").withClass("button small main")
             ),
-          button("Cancel").withType("button")
+          button(CANCEL.of()).withType("button")
             .withClass("button small btn-cancel")
         ),
         form()
           .withAction(Paths.FIDO_KEY_DELETE)
           .withMethod("post")
-          .attr("data-confirm", "Delete this key?")
+          .attr("data-confirm", FIDO_KEY_DELETE_QUESTION.of())
           .with(
             input().withType("hidden").withName("id").withValue(String.valueOf(c.id())),
             input().withType("hidden").withName("user").withValue(String.valueOf(u.id())),
-            button("Delete").withType("submit").withClass("button small danger")
+            button(DELETE.of()).withType("submit").withClass("button small danger")
           )
       ))
     );
@@ -137,8 +138,8 @@ public class FidoPage
   {
     return span().withClass("code").with(
       u.regToken().isEmpty()
-        ? span("No code").withClass("state none")
-        : each(span(u.regToken()).withClass("token"), span("Pending").withClass("state"), deleteCodeForm(u, back))
+        ? span(FIDO_CODE_NONE.of()).withClass("state none")
+        : each(span(u.regToken()).withClass("token"), span(FIDO_CODE_PENDING.of()).withClass("state"), deleteCodeForm(u, back))
     );
   }
 
@@ -150,7 +151,7 @@ public class FidoPage
       .with(
         input().withType("hidden").withName("id").withValue(String.valueOf(u.id())),
         input().withType("hidden").withName("back").withValue(back),
-        button("Delete code").withType("submit").withClass("button small")
+        button(FIDO_CODE_DELETE.of()).withType("submit").withClass("button small")
       );
   }
 
@@ -162,7 +163,7 @@ public class FidoPage
       .with(
         input().withType("hidden").withName("id").withValue(String.valueOf(u.id())),
         input().withType("hidden").withName("back").withValue(back),
-        button("New code").withType("submit").withClass("button small")
+        button(FIDO_CODE_NEW.of()).withType("submit").withClass("button small")
       );
   }
 

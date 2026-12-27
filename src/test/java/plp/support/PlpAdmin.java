@@ -32,6 +32,8 @@ public final class PlpAdmin implements AutoCloseable
   private static final Duration START_TIMEOUT = Duration.ofSeconds(60);
   private static final long     POLL_MS       = 50;
   private static final int      BUSY_MS       = 5000;
+  private static final String   LISTENING     = "Listening on http";      // in the log of plp-admin
+  private static final String   PORT_IN_USE   = "Port already in use";
   private static final int      FIRST_PORT    = 20000;   // below the ports that Linux and macOS assign themselves
   private static final int      LAST_PORT     = 30000;
 
@@ -80,7 +82,17 @@ public final class PlpAdmin implements AutoCloseable
   public boolean tryStart(String... settings) throws Exception
   {
     if (process != null) throw new IllegalStateException("already running");
-    port = freePort();
+    // the tests run in parallel: another plp-admin may take the port before this one does
+    do port = freePort(); while (!startOnPort(settings) && log().contains(PORT_IN_USE));
+    if (process == null) return false;
+    admin = browser();
+    admin.signIn(TOKEN);
+    return true;
+  }
+
+  /** Returns false if the program does not run on this port; the reason is in the log. */
+  private boolean startOnPort(String... settings) throws Exception
+  {
     List<String> lines = new ArrayList<>(List.of(setting(ConfigKeys.SERVER_PORT, port), setting(ConfigKeys.ADMIN_TOKEN, TOKEN)));
     lines.addAll(List.of(settings));
     Files.write(file(ConfigKeys.APPLICATION_PROPERTIES), lines);
@@ -90,13 +102,12 @@ public final class PlpAdmin implements AutoCloseable
       .directory(directory.toFile()).redirectErrorStream(true)
       .redirectOutput(ProcessBuilder.Redirect.to(logFile().toFile())).start();
 
-    admin = browser();
     long end = System.nanoTime() + START_TIMEOUT.toNanos();
-    while (!isReachable())
+    while (!log().contains(LISTENING))
     {
-      if (!process.isAlive())
+      if (!process.isAlive() || log().contains(PORT_IN_USE))
       {
-        process = null;
+        stop();
         return false;
       }
       if (System.nanoTime() > end)
@@ -106,7 +117,6 @@ public final class PlpAdmin implements AutoCloseable
       }
       Thread.sleep(POLL_MS);
     }
-    admin.signIn(TOKEN);
     return true;
   }
 
@@ -132,12 +142,6 @@ public final class PlpAdmin implements AutoCloseable
     {
       for (Path f : files.sorted(Comparator.reverseOrder()).toList()) Files.delete(f);
     }
-  }
-
-  private boolean isReachable()
-  {
-    try { return admin.get("/").status() == 200; }
-    catch (IllegalStateException e) { return false; }
   }
 
   /**

@@ -83,7 +83,8 @@ document.addEventListener('keydown', function (e)
 function newUuid()
 {
   document.getElementById('uuid-display').textContent  = crypto.randomUUID();
-  document.getElementById('uuid-copy-btn').textContent = 'Copy';
+  var btn = document.getElementById('uuid-copy-btn');
+  btn.textContent = btn.dataset.copy;
 }
 
 function copyUuid()
@@ -91,8 +92,8 @@ function copyUuid()
   navigator.clipboard.writeText(document.getElementById('uuid-display').textContent).then(function ()
   {
     var btn = document.getElementById('uuid-copy-btn');
-    btn.textContent = 'Copied!';
-    setTimeout(function () { btn.textContent = 'Copy'; }, 2000);
+    btn.textContent = btn.dataset.copied;
+    setTimeout(function () { btn.textContent = btn.dataset.copy; }, 2000);
   });
 }
 

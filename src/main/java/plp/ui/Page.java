@@ -6,8 +6,10 @@ import plp.config.Paths;
 import plp.lib.Found;
 import plp.lib.UserStore;
 
-import java.util.Locale;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.function.Function;
+import java.util.regex.MatchResult;
 
 import static j2html.TagCreator.*;
 
@@ -24,7 +26,7 @@ public class Page
   /** script: file in resources/public/js that only this page needs, null if there is none. */
   public static String render(Visitor visitor, String title, String currentPath, DomContent explain, String script, DomContent... content)
   {
-    return document(html().withLang("en").with(
+    return document(html().withLang(Text.language()).with(
       head(
         meta().withCharset("utf-8"),
         meta().withName("viewport").withContent("width=device-width, initial-scale=1"),
@@ -105,7 +107,7 @@ public class Page
   {
     int shown = found.entries().size();
     return div().withId(id).withClass("results").with(
-      shown == 0 ? p(search.isEmpty() ? empty : text("Nothing found.")).withClass("empty")
+      shown == 0 ? p(search.isEmpty() ? empty : text(Text.LIST_NOTHING_FOUND.of())).withClass("empty")
         : div().withClass("scroll").with(j2html.TagCreator.each(found.entries(), row)),
       shown == found.total() ? text("") : p(more(found)).withClass("empty more"));
   }
@@ -113,7 +115,7 @@ public class Page
   /** For example "100 of 1,240, use the search". */
   static String more(Found<?> found)
   {
-    return String.format(Locale.US, "%,d of %,d, use the search", found.entries().size(), found.total());
+    return Text.LIST_MORE.of(found.entries().size(), found.total());
   }
 
   static DomContent field(String name, String label, String value, String placeholder, boolean fixed)
@@ -129,16 +131,16 @@ public class Page
   static DomContent userLink(UserStore.User owner)
   {
     return owner == null
-      ? text("\u00a0· Not assigned to a user")
-      : span(text("\u00a0· User:\u00a0"), a(owner.name()).withHref(Paths.select(Paths.USER, owner.id())).withClass("link"),
-          text(owner.archived() ? " (archived)" : ""));
+      ? text("\u00a0· " + Text.OWNER_NONE.of())
+      : span(text("\u00a0· " + Text.OWNER.of() + "\u00a0"), a(owner.name()).withHref(Paths.select(Paths.USER, owner.id())).withClass("link"),
+          text(owner.archived() ? " " + Text.OWNER_ARCHIVED.of() : ""));
   }
 
-  /** Button "Create user" for an entry that is not assigned; its form is createUserForm, outside of the entry's form. */
+  /** Button Text.OWNER_CREATE.of() for an entry that is not assigned; its form is createUserForm, outside of the entry's form. */
   static DomContent createUserButton(UserStore.User owner)
   {
     return owner != null ? text("")
-      : button(Icon.of("user"), text("Create user")).withType("submit").withClass("button").attr("form", "user-create");
+      : button(Icon.of("user"), text(Text.OWNER_CREATE.of())).withType("submit").withClass("button").attr("form", "user-create");
   }
 
   static DomContent createUserForm(String type, int id)
@@ -154,22 +156,38 @@ public class Page
     return div().withId("qr-modal").withClass("dialog").with(
       div().withClass("group pad").with(
         div().withClass("head").with(
-          h2("QR code for the phone"),
-          button(Icon.of("x")).withType("button").withClass("close").attr("aria-label", "Close")
+          h2(Text.QR_TITLE.of()),
+          button(Icon.of("x")).withType("button").withClass("close").attr("aria-label", Text.CLOSE.of())
         ),
         div().withClass("qr").with(
-          img().withId(imgId).withAlt("QR code"),
-          div(b("Scan with the Phrase-Lock app")).with(details)
+          img().withId(imgId).withAlt(Text.QR_CODE.of()),
+          div(b(Text.QR_SCAN.of())).with(details)
         )
       )
     );
+  }
+
+  /** A text whose placeholders are links or other elements. */
+  static DomContent textWith(Text text, DomContent... parts)
+  {
+    String           pattern = text.of();
+    List<DomContent> result  = new ArrayList<>();
+    int              end     = 0;
+    for (MatchResult m : Text.PLACEHOLDER.matcher(pattern).results().toList())
+    {
+      result.add(text(pattern.substring(end, m.start())));
+      result.add(parts[Integer.parseInt(m.group(1))]);
+      end = m.end();
+    }
+    result.add(text(pattern.substring(end)));
+    return each(result.toArray(new DomContent[0]));
   }
 
   /** Message for the parameter error of a redirect. */
   static DomContent errorNote(ErrorCode error)
   {
     if (error == null) return text("");
-    return div(Icon.of("warning"), div(error.message)).withClass("note warn");
+    return div(Icon.of("warning"), div(error.message())).withClass("note warn");
   }
 
   private static DomContent each(DomContent... content)

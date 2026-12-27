@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{LANGUAGE}}">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>FIDO2 – Login</title>
+  <title>{{PASSKEY_LOGIN_TITLE}}</title>
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
@@ -110,19 +110,19 @@
 <body>
 <div class="card">
   <img src="img/logo.png" alt="Logo" class="logo">
-  <img src="img/passkey.png" alt="Passkey" class="icon">
-  <h1>Sign in with your passkey</h1>
-  <p class="subtitle">No password needed. Your device authenticates you.</p>
+  <img src="img/passkey.png" alt="{{PASSKEY_ICON}}" class="icon">
+  <h1>{{PASSKEY_LOGIN}}</h1>
+  <p class="subtitle">{{PASSKEY_LOGIN_EXPLAIN}}</p>
 
   <button id="btn" onclick="doLogin()">
-    <span>Sign in</span>
+    <span>{{SIGN_IN}}</span>
   </button>
 
   <div id="status" class="status"></div>
 
-  <p class="footer">No passkey yet? <a href="register.html">Register</a></p>
+  <p class="footer">{{PASSKEY_HAVE_NONE}} <a href="register.html">{{PASSKEY_GO_REGISTER}}</a></p>
 </div>
-<p class="copyright">© 2026 iPoxo IT GmbH — All rights reserved</p>
+<p class="copyright">{{COPYRIGHT}}</p>
 
 <script>
   // ── Configuration ────────────────────────────────────────────────────────────
@@ -146,7 +146,7 @@
   async function doLogin() {
     const btn = document.getElementById('btn');
     btn.disabled = true;
-    setStatus('Contacting server…', 'info');
+    setStatus({{PASSKEY_CONTACTING}}, 'info');
 
     try {
       const optRes = await fetch(API_BASE + '/login/options', {
@@ -154,12 +154,12 @@
         headers: { 'Content-Type': 'application/json' },
         body:    JSON.stringify({})
       });
-      if (!optRes.ok) throw new Error('Server error: ' + optRes.status);
+      if (!optRes.ok) throw new Error({{PASSKEY_SERVER_ERROR}}.replace('{0}', optRes.status));
 
       const options = await optRes.json();
       options.challenge = base64urlToBytes(options.challenge);
 
-      setStatus('Waiting for authenticator…', 'info');
+      setStatus({{PASSKEY_WAITING}}, 'info');
       const assertion = await navigator.credentials.get({
         publicKey: {
           challenge:        options.challenge,
@@ -177,11 +177,11 @@
 
       const result = await verifyRes.json();
       if (result.success) {
-        setStatus('✓ Login successful — redirecting…', 'success');
+        setStatus('✓ ' + {{PASSKEY_LOGIN_OK}}, 'success');
         setTimeout(() => { window.location.href = 'dashboard.html'; }, 600);
         return;
       }
-      setStatus('✗ Login failed', 'error');
+      setStatus('✗ ' + {{PASSKEY_LOGIN_FAILED}}, 'error');
 
     } catch (err) {
       setStatus('✗ ' + err.message, 'error');

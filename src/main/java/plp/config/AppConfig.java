@@ -162,6 +162,12 @@ public class AppConfig
 
   // ── Admin UI settings (plp-admin additions) ───────────────────────────────
 
+  /** Language of the admin UI, see Text. */
+  public static String uiLanguage()
+  {
+    return PROPS.getProperty(ConfigKeys.UI_LANGUAGE, ConfigKeys.DEFAULT_UI_LANGUAGE).trim();
+  }
+
   public static String adminToken()
   {
     return PROPS.getProperty(ConfigKeys.ADMIN_TOKEN, "").trim();

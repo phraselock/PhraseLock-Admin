@@ -9,6 +9,7 @@ import plp.lib.ConfigPathResolver;
 import plp.lib.AdminSessionDao;
 import plp.ui.ConfigPage;
 import plp.ui.Page;
+import plp.ui.Text;
 
 import java.io.InputStream;
 import java.io.StringReader;
@@ -44,7 +45,7 @@ public class ConfigHandler
     {
       ctx.contentType(Page.CONTENT_TYPE);
       ctx.result(ConfigPage.renderEditor(
-        LoginHandler.visitor(ctx), "Application", ConfigKeys.APPLICATION_PROPERTIES, Paths.APPLICATION_CONFIG, Paths.APPLICATION_CONFIG,
+        LoginHandler.visitor(ctx), Text.APPLICATION.of(), ConfigKeys.APPLICATION_PROPERTIES, Paths.APPLICATION_CONFIG, Paths.APPLICATION_CONFIG,
         readFile(ConfigKeys.APPLICATION_PROPERTIES), List.of(), exists(ConfigKeys.APPLICATION_PROPERTIES), false));
     });
 
@@ -64,7 +65,7 @@ public class ConfigHandler
 
       ctx.contentType(Page.CONTENT_TYPE);
       ctx.result(ConfigPage.renderEditor(
-        LoginHandler.visitor(ctx), "Application", ConfigKeys.APPLICATION_PROPERTIES, Paths.APPLICATION_CONFIG, Paths.APPLICATION_CONFIG,
+        LoginHandler.visitor(ctx), Text.APPLICATION.of(), ConfigKeys.APPLICATION_PROPERTIES, Paths.APPLICATION_CONFIG, Paths.APPLICATION_CONFIG,
         content != null ? content : "", w, true, saved));
     });
 
@@ -74,7 +75,7 @@ public class ConfigHandler
     {
       ctx.contentType(Page.CONTENT_TYPE);
       ctx.result(ConfigPage.renderEditor(
-        LoginHandler.visitor(ctx), "KeePass", ConfigKeys.KEEPASS_PROPERTIES, Paths.KEEPASS_CONFIG, Paths.KEEPASS_CONFIG,
+        LoginHandler.visitor(ctx), Text.KEEPASS.of(), ConfigKeys.KEEPASS_PROPERTIES, Paths.KEEPASS_CONFIG, Paths.KEEPASS_CONFIG,
         readFile(ConfigKeys.KEEPASS_PROPERTIES), List.of(), exists(ConfigKeys.KEEPASS_PROPERTIES), false));
     });
 
@@ -94,7 +95,7 @@ public class ConfigHandler
 
       ctx.contentType(Page.CONTENT_TYPE);
       ctx.result(ConfigPage.renderEditor(
-        LoginHandler.visitor(ctx), "KeePass", ConfigKeys.KEEPASS_PROPERTIES, Paths.KEEPASS_CONFIG, Paths.KEEPASS_CONFIG,
+        LoginHandler.visitor(ctx), Text.KEEPASS.of(), ConfigKeys.KEEPASS_PROPERTIES, Paths.KEEPASS_CONFIG, Paths.KEEPASS_CONFIG,
         content != null ? content : "", w, true, saved));
     });
 
@@ -104,7 +105,7 @@ public class ConfigHandler
     {
       ctx.contentType(Page.CONTENT_TYPE);
       ctx.result(ConfigPage.renderEditor(
-        LoginHandler.visitor(ctx), "SmartCard", ConfigKeys.SMARTCARD_PROPERTIES, Paths.SMARTCARD_CONFIG, Paths.SMARTCARD_CONFIG,
+        LoginHandler.visitor(ctx), Text.SMARTCARD.of(), ConfigKeys.SMARTCARD_PROPERTIES, Paths.SMARTCARD_CONFIG, Paths.SMARTCARD_CONFIG,
         readFile(ConfigKeys.SMARTCARD_PROPERTIES), List.of(), exists(ConfigKeys.SMARTCARD_PROPERTIES), false));
     });
 
@@ -124,7 +125,7 @@ public class ConfigHandler
 
       ctx.contentType(Page.CONTENT_TYPE);
       ctx.result(ConfigPage.renderEditor(
-        LoginHandler.visitor(ctx), "SmartCard", ConfigKeys.SMARTCARD_PROPERTIES, Paths.SMARTCARD_CONFIG, Paths.SMARTCARD_CONFIG,
+        LoginHandler.visitor(ctx), Text.SMARTCARD.of(), ConfigKeys.SMARTCARD_PROPERTIES, Paths.SMARTCARD_CONFIG, Paths.SMARTCARD_CONFIG,
         content != null ? content : "", w, true, saved));
     });
 
@@ -134,7 +135,7 @@ public class ConfigHandler
     {
       ctx.contentType(Page.CONTENT_TYPE);
       ctx.result(ConfigPage.renderEditor(
-        LoginHandler.visitor(ctx), "MQTT", ConfigKeys.MQTT_PROPERTIES, Paths.MQTT_CONFIG, Paths.MQTT_CONFIG,
+        LoginHandler.visitor(ctx), Text.MQTT.of(), ConfigKeys.MQTT_PROPERTIES, Paths.MQTT_CONFIG, Paths.MQTT_CONFIG,
         readFile(ConfigKeys.MQTT_PROPERTIES), List.of(), exists(ConfigKeys.MQTT_PROPERTIES), false));
     });
 
@@ -154,7 +155,7 @@ public class ConfigHandler
 
       ctx.contentType(Page.CONTENT_TYPE);
       ctx.result(ConfigPage.renderEditor(
-        LoginHandler.visitor(ctx), "MQTT", ConfigKeys.MQTT_PROPERTIES, Paths.MQTT_CONFIG, Paths.MQTT_CONFIG,
+        LoginHandler.visitor(ctx), Text.MQTT.of(), ConfigKeys.MQTT_PROPERTIES, Paths.MQTT_CONFIG, Paths.MQTT_CONFIG,
         content != null ? content : "", w, true, saved));
     });
   }
@@ -218,45 +219,49 @@ public class ConfigHandler
 
     String port = p.getProperty(ConfigKeys.SERVER_PORT, "").trim();
     if (!port.matches("\\d+") || Integer.parseInt(port) < 1 || Integer.parseInt(port) > MAX_PORT)
-      w.add(ConfigKeys.SERVER_PORT + ": not a valid port number (1–65535)");
+      w.add(Text.CONFIG_PORT.of(ConfigKeys.SERVER_PORT, String.valueOf(MAX_PORT)));
 
     String ips = p.getProperty(ConfigKeys.SERVER_ALLOWED_IPS, "").trim();
     if (ips.isBlank())
-      w.add(ConfigKeys.SERVER_ALLOWED_IPS + ": no IPs configured — all requests will be rejected");
+      w.add(Text.CONFIG_NO_IPS.of(ConfigKeys.SERVER_ALLOWED_IPS));
 
     String minT = p.getProperty(ConfigKeys.JETTY_MIN_THREADS, "").trim();
     String maxT = p.getProperty(ConfigKeys.JETTY_MAX_THREADS, "").trim();
     if (minT.matches("\\d+") && maxT.matches("\\d+") && Integer.parseInt(minT) > Integer.parseInt(maxT))
-      w.add(ConfigKeys.JETTY_MIN_THREADS + " (" + minT + ") > jetty.maxThreads (" + maxT + ")");
+      w.add(Text.CONFIG_THREADS.of(ConfigKeys.JETTY_MIN_THREADS, minT, ConfigKeys.JETTY_MAX_THREADS, maxT));
 
     if (p.getProperty(ConfigKeys.ADMIN_TOKEN, "").trim().isEmpty() && !AdminSessionDao.hasAdminKey())
-      w.add(ConfigKeys.ADMIN_TOKEN + ": not set — /admin/* routes are unprotected");
+      w.add(Text.CONFIG_NO_TOKEN.of(ConfigKeys.ADMIN_TOKEN));
+
+    String language = p.getProperty(ConfigKeys.UI_LANGUAGE, ConfigKeys.DEFAULT_UI_LANGUAGE).trim();
+    if (!Text.isAvailable(language))
+      w.add(Text.CONFIG_LANGUAGE.of(ConfigKeys.UI_LANGUAGE, Text.file(language)));
 
     String type = p.getProperty(ConfigKeys.DB_TYPE, DbType.SQLITE.value).trim();
     if (DbType.of(type) == null)
-      w.add(ConfigKeys.DB_TYPE + ": unknown value \"" + type + "\", expected: sqlite. The service will not start with this value.");
+      w.add(Text.CONFIG_DB_TYPE.of(ConfigKeys.DB_TYPE, type));
 
     String rpId = p.getProperty(ConfigKeys.WEBAUTHN_RPID, "").trim();
     if (!rpId.isEmpty() && !rpId.matches(DOMAIN))
-      w.add(ConfigKeys.WEBAUTHN_RPID + ": enter only the domain, without https://, port and path");
+      w.add(Text.CONFIG_DOMAIN.of(ConfigKeys.WEBAUTHN_RPID));
 
     String db = p.getProperty(ConfigKeys.DB_FILE, "").trim();
     if (!db.isEmpty() && !Path.of(db).isAbsolute())
-      w.add(ConfigKeys.DB_FILE + ": enter an absolute path");
+      w.add(Text.CONFIG_DB_PATH.of(ConfigKeys.DB_FILE));
     else if (!db.isEmpty() && !Files.isDirectory(Path.of(db).getParent()))
-      w.add(ConfigKeys.DB_FILE + ": the directory " + Path.of(db).getParent() + " does not exist. The service will not start with this path.");
+      w.add(Text.CONFIG_DB_DIRECTORY.of(ConfigKeys.DB_FILE, Path.of(db).getParent()));
 
     String caDir = p.getProperty(ConfigKeys.CA_DIRECTORY, "").trim();
     if (caDir.isBlank())
-      w.add(ConfigKeys.CA_DIRECTORY + ": not configured");
+      w.add(Text.CONFIG_MISSING.of(ConfigKeys.CA_DIRECTORY));
 
     if (isMissing(p, ConfigKeys.PL_CORE_JWT))
-      w.add(ConfigKeys.PL_CORE_JWT + ": not configured");
+      w.add(Text.CONFIG_MISSING.of(ConfigKeys.PL_CORE_JWT));
 
     String pubX = p.getProperty(ConfigKeys.PL_CORE_JWT_EC_PUB_X, "").trim();
     String pubY = p.getProperty(ConfigKeys.PL_CORE_JWT_EC_PUB_Y, "").trim();
     if (pubX.isBlank() || pubY.isBlank())
-      w.add("pl.core.jwt.ec.pub.x/y: plp-core public key not configured");
+      w.add(Text.CONFIG_CORE_KEY.of(ConfigKeys.PL_CORE_JWT_EC_PUB_X + "/y"));
 
     return w;
   }
@@ -266,14 +271,14 @@ public class ConfigHandler
     List<String> w = new ArrayList<>();
 
     if (isMissing(p, ConfigKeys.KEEPASS_FILE))
-      w.add(ConfigKeys.KEEPASS_FILE + ": not configured");
+      w.add(Text.CONFIG_MISSING.of(ConfigKeys.KEEPASS_FILE));
 
     if (isMissing(p, ConfigKeys.KEEPASS_PASSWORD))
-      w.add(ConfigKeys.KEEPASS_PASSWORD + ": not configured");
+      w.add(Text.CONFIG_MISSING.of(ConfigKeys.KEEPASS_PASSWORD));
 
     String uuid = p.getProperty(ConfigKeys.SERVICE_UUID, "").trim();
     if (!uuid.matches(UUID_PATTERN))
-      w.add(ConfigKeys.SERVICE_UUID + ": not a valid UUID");
+      w.add(Text.CONFIG_UUID.of(ConfigKeys.SERVICE_UUID));
 
     return w;
   }
@@ -284,23 +289,23 @@ public class ConfigHandler
 
     String caCert = p.getProperty(ConfigKeys.CA_CERT, "").trim();
     if (caCert.isBlank())
-      w.add(ConfigKeys.CA_CERT + ": CA certificate path not configured");
+      w.add(Text.CONFIG_CA_CERT.of(ConfigKeys.CA_CERT));
 
     String caKey = p.getProperty(ConfigKeys.CA_KEY, "").trim();
     if (caKey.isBlank())
-      w.add(ConfigKeys.CA_KEY + ": CA key path not configured");
+      w.add(Text.CONFIG_CA_KEY.of(ConfigKeys.CA_KEY));
 
     String domain = p.getProperty(ConfigKeys.CARD_DOMAIN, "").trim();
     if (domain.isBlank())
-      w.add(ConfigKeys.CARD_DOMAIN + ": default domain not set — UPN pre-fill will be empty");
+      w.add(Text.CONFIG_CARD_DOMAIN.of(ConfigKeys.CARD_DOMAIN));
 
     String certType = p.getProperty(ConfigKeys.CARD_CERT_TYPE, "").trim().toLowerCase();
     if (!certType.equals("rsa") && !certType.equals("ecc"))
-      w.add(ConfigKeys.CARD_CERT_TYPE + ": expected 'rsa' or 'ecc', got: \"" + certType + "\"");
+      w.add(Text.CONFIG_CERT_TYPE.of(ConfigKeys.CARD_CERT_TYPE, certType));
 
     String bits = p.getProperty(ConfigKeys.CARD_CERT_BITS, "").trim();
     if (!bits.matches("\\d+"))
-      w.add(ConfigKeys.CARD_CERT_BITS + ": must be a number (e.g. 256 for ECC, 2048 for RSA)");
+      w.add(Text.CONFIG_CERT_BITS.of(ConfigKeys.CARD_CERT_BITS));
 
     return w;
   }
@@ -311,29 +316,29 @@ public class ConfigHandler
 
     String url = p.getProperty(ConfigKeys.BROKER_URL, "").trim();
     if (isMissing(p, ConfigKeys.BROKER_URL))
-      w.add(ConfigKeys.BROKER_URL + ": not configured");
+      w.add(Text.CONFIG_MISSING.of(ConfigKeys.BROKER_URL));
 
     // both empty: the broker is used without a login
     for (String key : List.of(ConfigKeys.AUTH_USERNAME, ConfigKeys.AUTH_PASSWORD))
-      if (isPlaceholder(p, key)) w.add(key + ": not configured");
+      if (isPlaceholder(p, key)) w.add(Text.CONFIG_MISSING.of(key));
 
     String xpubl = p.getProperty(ConfigKeys.BES_ID_XPUBL, "").trim();
     String ypubl = p.getProperty(ConfigKeys.BES_ID_YPUBL, "").trim();
     String dpriv = p.getProperty(ConfigKeys.BES_ID_DPRIV, "").trim();
 
     if (!xpubl.matches(KEY_PATTERN))
-      w.add(ConfigKeys.BES_ID_XPUBL + ": not a valid 64-character hex value");
+      w.add(Text.CONFIG_HEX_KEY.of(ConfigKeys.BES_ID_XPUBL));
     if (!ypubl.matches(KEY_PATTERN))
-      w.add(ConfigKeys.BES_ID_YPUBL + ": not a valid 64-character hex value");
+      w.add(Text.CONFIG_HEX_KEY.of(ConfigKeys.BES_ID_YPUBL));
     if (!dpriv.matches(KEY_PATTERN))
-      w.add(ConfigKeys.BES_ID_DPRIV + ": not a valid 64-character hex value");
+      w.add(Text.CONFIG_HEX_KEY.of(ConfigKeys.BES_ID_DPRIV));
 
     if (url.startsWith("ssl://"))
     {
       if (isMissing(p, ConfigKeys.TLS_CLIENT_CERT))
-        w.add("SSL connection: tls.client.cert is missing");
+        w.add(Text.CONFIG_TLS.of(ConfigKeys.TLS_CLIENT_CERT));
       if (isMissing(p, ConfigKeys.TLS_CLIENT_KEY))
-        w.add("SSL connection: tls.client.key is missing");
+        w.add(Text.CONFIG_TLS.of(ConfigKeys.TLS_CLIENT_KEY));
     }
 
     return w;
