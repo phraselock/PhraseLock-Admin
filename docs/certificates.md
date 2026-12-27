@@ -44,10 +44,10 @@ flowchart LR
 |---|---|---|---|---|
 | 1 | server certificate | certbot | installation, then automatically (`certbot-renew.timer`) | 90 days |
 | 2 | API CA: root, intermediate | `clients-api/make_ca.sh` | installation, once | 20 years, 10 years |
-| 2 | client certificate `.p12` | `clients-api/make_client.sh`; further ones also plp-admin, page **Certificates** | installation; later as needed | 10 years |
+| 2 | client certificate `.p12` | `clients-api/make_client.sh`; further ones also plp-admin, page **Client Certificates** | installation; later as needed | 10 years |
 | 3 | MQTT CA: root, intermediate | `clients-mqtt/make_ca.sh 8883` | installation, once | 20 years, 10 years |
 | 3 | client certificate of plp-admin | `clients-mqtt/make_client.sh 8883` | installation of plp-admin, once | 10 years |
-| 3 | device certificate, device sends its public key (Windows, Android) | plp-admin, `ClientCert.issueFromPublicKey` | on request of the device | 10 years |
+| 3 | device certificate, device sends its public key (Windows, Linux, Android) | plp-admin, `ClientCert.issueFromPublicKey` | on request of the device | 10 years |
 | 3 | device certificate as PKCS#12 (iOS, Mac) | plp-admin, `ClientCert.issuePkcs12`, `issuePkcs12WithEku` | on request of the device | 20 years |
 | 4 | proxy CA | `server/make_ca.sh` | installation of the proxy, once | 10 years |
 | 4 | frps certificate | `server/make_server.sh` | every run of the proxy installer | 10 years |
@@ -132,7 +132,7 @@ in can use it.
 
 - **MQTT:** without the key new phones and PCs cannot be registered. Enter it, register them, press **Forget key**.
 - **API:** the installer of plp-admin gives the file to root only, plp-admin cannot read it then. A new `.p12` is created on the page
-  **Certificates** with a name and a password. It is downloaded; plp-admin keeps no copy and no list of them.
+  **Client Certificates** with a name and a password. It is downloaded; plp-admin keeps no copy and no list of them.
 - **SmartCard:** revoking works without the key, but the revocation list is only written when the key is entered. Until then Windows
   accepts the card. The page says so.
 
@@ -145,19 +145,20 @@ does not know where it is.
 |---|---|---|
 | 1 | server certificate | automatically |
 | 2 | intermediate | `cd PKI/clients-api && ./make_intermediate.sh <root key file>`, then `systemctl reload nginx` |
-| 3 | intermediate | `cd PKI/clients-mqtt && ./make_intermediate.sh 8883 <root key file>`, then `systemctl restart mosquitto` |
+| 3 | intermediate | `cd PKI/clients-mqtt && ./make_intermediate.sh 8883 <root key file>`, then `systemctl restart plp-admin`, then `systemctl restart mosquitto` |
+| 3 | client certificate of plp-admin | `cd PKI/clients-mqtt && ./make_client.sh 8883`, then `systemctl restart plp-admin` |
 | 5 | intermediate, cards | `scripts/smartcard`, **Issue new certificate…** |
 
 Run the commands as root on the server. `<root key file>` is the copy of `root.*.key`, for example on a USB stick; the script asks
 for its password. Name and key of the intermediate stay the same, only the end date changes: **no device needs a new certificate.**
-The previous file is kept next to it with the date in its name. The page **Certificate Authorities** shows the command in the last 90 days.
+The previous file is kept next to it with the date in its name. The page **Certificate Authorities** shows the commands of the areas 2 and 3.
 
 The certificates below the intermediate have an end date of their own. Those of the devices are replaced when the device requests a
 new one.
 
 If the key of an intermediate has fallen into the wrong hands, move `ca.intermediate.*.key` and `.pem` of the area away and run the same
 command. It then creates a new key, and all certificates signed with the old one are refused. After that: a new `.p12` in area 2
-(`make_client.sh <password>` or the page **Certificates**); `make_client.sh 8883`, the plp-admin installer (it sets the file permissions) and new
+(`make_client.sh <password>` or the page **Client Certificates**); `make_client.sh 8883`, the plp-admin installer (it sets the file permissions) and new
 certificates for all devices in area 3.
 
 ## Adding an intermediate to an existing server
@@ -246,7 +247,7 @@ Set up the list once, in this order:
 
 1. The certificate of plp-admin itself has to be signed by the intermediate. On servers where the intermediate was added later, it is still
    signed by the root, and **Mosquitto refuses every certificate that the root has signed directly** as soon as it uses the list. The page
-   **Certificates** shows the issuer. New certificate: `cd PKI/clients-mqtt && ./make_client.sh 8883`, then restart plp-admin. A phone or PC
+   **Certificate Authorities** shows the issuer. New certificate: `cd PKI/clients-mqtt && ./make_client.sh 8883`, then restart plp-admin. A phone or PC
    whose certificate is still from the root has to be registered again.
 2. `ADMIN/mqtt.properties`: `mqtt.crl.file=/opt/phraselock/admin/certs/mqtt.crl.pem`, then restart plp-admin. It creates the list, at
    first an empty one.
@@ -262,12 +263,10 @@ new certificate, but the list stays as it was until the key is entered. The list
 **Certificate Authorities** (`/admin/authority`):
 
 - the CAs of the areas 2 and 3 (`ca.*.pem` in `ca.directory`) and 5 (`ca.cert`, `ca.chain`), with their issuer and end date,
-- their private keys, see [above](#private-keys-of-the-cas).
+- their private keys, see [above](#private-keys-of-the-cas),
+- the certificate plp-admin uses for the broker, at the CA that issued it.
 
-**Certificates** (`/admin/certificate`):
-
-- a form for a new `.p12`,
-- the certificate plp-admin uses for the broker.
+**Client Certificates** (`/admin/certificate`): a form for a new `.p12`.
 
 **Devices** (`/admin/device`):
 
@@ -276,7 +275,7 @@ new certificate, but the list stays as it was until the key is entered. The list
 - the certificates issued to a device. Certificates issued by plp-admin 1.0.6 and earlier are not in the list. The end date is the one of
   the CA if the CA ends first.
 
-The last 90 days before the end are marked, for an intermediate of the areas 2 and 3 with the command that renews it.
+The last 90 days before the end are marked, the commands that renew the intermediates of the areas 2 and 3 and the certificate of plp-admin are always shown.
 Not shown: the server certificate (area 1) and the proxy (area 4).
 
 ## Checking it yourself
@@ -333,7 +332,7 @@ status 200, `valid` tells the difference.
 
 | `<type>` | From | nginx asks for a client certificate |
 |---|---|---|
-| `clientcert` | Windows, Mac | yes |
+| `clientcert` | Windows, Linux, Mac | yes |
 | `clientcertios`, also `clientcertmd` | iOS | no, except for `clientcertmd` |
 | `clientcertand` | Android | no |
 | `smartcard` | iOS, Android | no |
@@ -341,7 +340,7 @@ status 200, `valid` tells the difference.
 | Field | Content |
 |---|---|
 | `devId`, `qrc` | pairing data, always required |
-| `os` | `win`, `apple` (Mac), `ios` or `android`; required, except for `smartcard` |
+| `os` | `win`, `linux` (`win` up to version 1.1.6 of the Linux client), `apple` (Mac), `ios` or `android`; required, except for `smartcard` |
 | `port` | port of the broker, selects the CA (`mqtt_<port>`); required, except for `smartcard` |
 | `tls` | name of the broker; must not be empty except for `smartcard`, plp-admin does not use it |
 | `defaultMode` | `0` or something else, selects the OID in the certificate, see below |
@@ -356,7 +355,7 @@ come without a client certificate.
 
 | Answer to | Fields |
 |---|---|
-| Windows, Android | `valid` = `1`, `certb64` (certificate as PEM, in Base64), `serialnr` (hex), `ccrt` = `0` |
+| Windows, Linux, Android | `valid` = `1`, `certb64` (certificate as PEM, in Base64), `serialnr` (hex), `ccrt` = `0` |
 | Mac, iOS | `valid` = `1`, `crt` (PKCS#12 in hex), `pwd` (its password, new for each request), `ccrt` = `0` |
 | `smartcard` | the same as for iOS, and `upn` |
 | refused | `valid` = `0` |
@@ -366,7 +365,7 @@ in its memory for one certificate, with an end time.
 
 ### Certificates for phones and PCs
 
-| | Windows, Android | Mac, iOS |
+| | Windows, Linux, Android | Mac, iOS |
 |---|---|---|
 | Key | from the device, P-256 | created by plp-admin, P-256; not kept |
 | Subject | `CN=com.phraselock.clientcert` | see the example, `CN` ends with `.c` or `.d` |
@@ -384,7 +383,7 @@ OID of PhraseLock. **The devices find their certificate by this OID**, a wrong o
 The broker does not look at subject and OID, only at the CA.
 
 ```bash
-# Windows, Android: device.pub is the public key from pubpemb64
+# Windows, Linux, Android: device.pub is the public key from pubpemb64
 CA=ca.intermediate.mqtt_8883
 OID=1.3.6.1.4.1.59269.100.12
 

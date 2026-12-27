@@ -61,7 +61,7 @@ CREATE TABLE key_encryption (
 )
 ;
 -- The phones and PCs that have a certificate. dev_id: sent by the device. name: given by the administrator, or empty.
--- os: win, apple, ios, android. blocked_at: since when the device is blocked, empty if it is not.
+-- os: win, linux, apple, ios, android. blocked_at: since when the device is blocked, empty if it is not.
 CREATE TABLE devices (
   id         INTEGER PRIMARY KEY AUTOINCREMENT,
   dev_id     TEXT NOT NULL UNIQUE,

@@ -4,6 +4,7 @@ import com.ipoxo.plcore.lib.Log;
 import io.javalin.config.JavalinConfig;
 import io.javalin.http.Context;
 import io.javalin.http.HttpStatus;
+import plp.config.ConfigKeys;
 import plp.config.Paths;
 import plp.crypto.CaKeyStore;
 import plp.crypto.CertificateFile;
@@ -15,6 +16,7 @@ import plp.ui.Page;
 
 import java.security.PrivateKey;
 import java.security.cert.X509Certificate;
+import java.util.Properties;
 
 public class AuthorityHandler
 {
@@ -23,7 +25,10 @@ public class AuthorityHandler
     config.routes.get(Paths.AUTHORITY, ctx ->
     {
       ctx.contentType(Page.CONTENT_TYPE);
-      ctx.result(AuthorityPage.render(LoginHandler.visitor(ctx), CertificateFile.authorities(), ErrorCode.of(ctx.queryParam(Paths.PARAM_ERROR))));
+      Properties mqtt = MqttService.loadConfig();
+      boolean    tls  = mqtt.getProperty(ConfigKeys.BROKER_URL, "").trim().startsWith(MqttService.TLS_SCHEME);
+      ctx.result(AuthorityPage.render(LoginHandler.visitor(ctx), CertificateFile.authorities(), tls ? CertificateFile.own(mqtt) : null,
+        ErrorCode.of(ctx.queryParam(Paths.PARAM_ERROR))));
     });
 
     config.routes.post(Paths.AUTHORITY_KEY, ctx ->

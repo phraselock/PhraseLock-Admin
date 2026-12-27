@@ -4,6 +4,7 @@ package plp.lib;
 public enum DeviceOs
 {
   WINDOWS("win",     "Windows", false),
+  LINUX  ("linux",   "Linux",   false),
   MAC    ("apple",   "Mac",     false),
   IOS    ("ios",     "iOS",     true),
   ANDROID("android", "Android", true);

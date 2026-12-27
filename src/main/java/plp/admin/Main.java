@@ -16,6 +16,7 @@ import plp.processor.BESKeePass;
   ./gradlew cleanTest test                   again, even if nothing has changed
 
   Report: build/reports/tests/test/index.html
+  Report: file:///Users/thomasdonhauser/myhome/Projekte/java2/plp-admin/build/reports/tests/test/index.html
  */
 
 public class Main

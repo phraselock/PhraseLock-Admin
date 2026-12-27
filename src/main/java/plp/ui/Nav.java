@@ -25,7 +25,7 @@ public class Nav
         item(Paths.FIDO,           "key",                 FIDO_KEYS.of(),     currentPath),
         item(Paths.DEVICE,         "device-mobile",       DEVICES.of(),       currentPath),
         item(Paths.AUTHORITY,      "seal-check",          AUTHORITIES.of(), currentPath),
-        item(Paths.CERTIFICATE,    "certificate",         CERTIFICATES.of(),  currentPath)
+        item(Paths.CERTIFICATE,    "certificate",         CLIENT_CERTIFICATES.of(),  currentPath)
       ),
       Page.groupTitle(CONFIGURATION.of()),
       nav().withClass("nav").with(

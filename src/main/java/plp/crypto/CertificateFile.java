@@ -27,10 +27,10 @@ import java.util.Properties;
 import java.util.Set;
 
 /**
- * The certificates of a file that plp-admin works with, for the pages Certificate Authorities and Certificates.
+ * The certificates of a file that plp-admin works with, for the pages Certificate Authorities and Client Certificates.
  * certificates: the certificate itself, then those above it. error: why there are none, otherwise null.
  * file: the first file they are from, null if none is configured. signingKey, rootKey: the private keys, null if it is not
- * known where they are. renewCommand: command for the server that renews the intermediate, null if there is none.
+ * known where they are. renewCommand: command for the server that renews the intermediate or the certificate of plp-admin, null if there is none.
  */
 public record CertificateFile(Purpose purpose, List<X509Certificate> certificates, String error, Path file,
                               KeyFile signingKey, KeyFile rootKey, String renewCommand)
@@ -60,6 +60,10 @@ public record CertificateFile(Purpose purpose, List<X509Certificate> certificate
 
   /** Script of PhraseLock-Bridge, in the directory above the one with the CA. */
   private static final String RENEW_SCRIPT = "make_intermediate.sh";
+
+  /** Creates the certificate of plp-admin, in a directory with its name. */
+  private static final String OWN_SCRIPT = "make_client.sh";
+  private static final String OWN_END    = ".crt";
 
   /** The CAs in ca.directory (application.properties) and the one of the SmartCards (smartcard.properties). */
   public static List<CertificateFile> authorities()
@@ -124,7 +128,22 @@ public record CertificateFile(Purpose purpose, List<X509Certificate> certificate
   /** The client certificate that plp-admin shows to the broker. */
   public static CertificateFile own(Properties mqtt)
   {
-    return read(Purpose.OWN, Path.of(mqtt.getProperty(ConfigKeys.TLS_CLIENT_CERT, "").trim()));
+    CertificateFile own = read(Purpose.OWN, Path.of(mqtt.getProperty(ConfigKeys.TLS_CLIENT_CERT, "").trim()));
+    return own.error != null ? own : new CertificateFile(own.purpose, own.certificates, null, own.file, null, null, ownRenewCommand(own.file));
+  }
+
+  /** null if the file is not from the script: <area>/mqtt_<port>/mqtt_<port>.crt, plp-admin has a link to it. */
+  private static String ownRenewCommand(Path file)
+  {
+    try
+    {
+      Path   directory = file.toRealPath().getParent();
+      Path   area      = directory.getParent();
+      String name      = directory.getFileName().toString();
+      if (!name.startsWith(CaKeyStore.MQTT_NAME) || !file.toRealPath().endsWith(name + OWN_END) || !Files.isRegularFile(area.resolve(OWN_SCRIPT))) return null;
+      return "cd " + area + " && ./" + OWN_SCRIPT + " " + name.substring(CaKeyStore.MQTT_NAME.length());
+    }
+    catch (IOException e) { return null; }
   }
 
   private static Path[] smartCardFiles(String... names)

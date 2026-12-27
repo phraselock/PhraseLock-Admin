@@ -45,6 +45,7 @@ import java.util.List;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static plp.support.Html.assertContains;
@@ -52,7 +53,7 @@ import static plp.support.Html.assertContainsNot;
 import static plp.support.Html.list;
 import static plp.support.Html.rows;
 
-/** Pages Certificate Authorities and Certificates: the CAs and their keys, and the certificates that phones and PCs get from the API. */
+/** Pages Certificate Authorities and Client Certificates: the CAs and their keys, and the certificates that phones and PCs get from the API. */
 @Execution(ExecutionMode.CONCURRENT)
 class CertificateTest
 {
@@ -203,7 +204,7 @@ class CertificateTest
 
     assertEquals(Paths.select(Paths.DEVICE, Integer.parseInt(id)), plp.admin().post(Paths.DEVICE_BLOCK, "id", id).location());
     assertEquals(serials, blockedSerials());
-    for (String[] r : new String[][]{{"clientcertios", "ios", "Dev-1"}, {"clientcertand", "android", "DEV-1"}, {"clientcert", "win", "dev-1"}, {"clientcert", "apple", "Dev-1"}})
+    for (String[] r : new String[][]{{"clientcertios", "ios", "Dev-1"}, {"clientcertand", "android", "DEV-1"}, {"clientcert", "win", "dev-1"}, {"clientcert", "linux", "dev-1"}, {"clientcert", "apple", "Dev-1"}})
       assertEquals("0", request(r[0], r[1], r[2], "qrc").getString("valid"));
     assertEquals("1", request("clientcertand", "android", "dev-2", "qrc").getString("valid"));
     assertEquals(4, plp.count("device_certs"));
@@ -309,7 +310,7 @@ class CertificateTest
   {
     createIntermediate(CA_VALIDITY);
     assertContains(authorities(), "<b>mqtt_8883 CA</b>", "phones and PCs · Issued by mqtt_8883 Root CA", "<b>mqtt_8883 Root CA</b>", "Signs the intermediate · Root");
-    assertContainsNot(authorities(), "Renew");
+    assertContainsNot(authorities(), "To renew it");
 
     for (String[] device : new String[][]{{"clientcertios", "ios"}, {"clientcertand", "android"}})
     {
@@ -322,12 +323,22 @@ class CertificateTest
   }
 
   @Test
-  void commandToRenewIsShownBeforeTheEnd() throws Exception
+  void commandsToRenewAreShown() throws Exception
   {
     Path area = createIntermediate(Duration.ofDays(30));
-    assertContainsNot(authorities(), "Renew");   // without the script there is nothing to call
+    assertContainsNot(authorities(), "To renew it");   // without the script there is nothing to call
     Files.createFile(area.resolve("make_intermediate.sh"));
-    assertContains(authorities(), "Expires in 29 days", "cd " + area + " &amp;&amp; ./make_intermediate.sh 8883 &lt;root key file&gt;");
+    assertContains(authorities(), "Expires in 29 days", "then restart plp-admin, Mosquitto:", "cd " + area + " &amp;&amp; ./make_intermediate.sh 8883 &lt;root key file&gt;");
+
+    // the certificate of plp-admin: a link to the file of the script
+    KeyPair keys = TestCa.ecKeys();
+    Files.createDirectory(area.resolve("mqtt_8883"));
+    TestCa.write(area.resolve("mqtt_8883/mqtt_8883.crt"), TestCa.certificate("mqtt_8883", keys.getPublic(), "mqtt_8883 CA", caKeys, CA_VALIDITY));
+    Files.createSymbolicLink(plp.file("own.crt"), area.resolve("mqtt_8883/mqtt_8883.crt"));
+    Files.write(plp.file(ConfigKeys.MQTT_PROPERTIES), List.of("broker.url=ssl://localhost:8883", PlpAdmin.setting(ConfigKeys.TLS_CLIENT_CERT, plp.file("own.crt"))));
+    assertContainsNot(authorities(), "make_client.sh");
+    Files.createFile(area.resolve("make_client.sh"));
+    assertContains(authorities(), "then restart plp-admin:", "cd " + area + " &amp;&amp; ./make_client.sh 8883<");
   }
 
   // ── Keys of the CAs, client certificate for the API ───────────────────────
@@ -390,19 +401,31 @@ class CertificateTest
     assertContains(plp.page(Paths.CERTIFICATE), "value=\"server.example.com\"");
   }
 
+  /** Linux clients up to 1.1.6 send win: the system changes with the next certificate, the name stays. */
+  @Test
+  void linuxIsShownWithTheNextCertificate() throws Exception
+  {
+    certificate(request("clientcert", "win", "pc-1", "qrc")).verify(caKeys.getPublic());
+    String id = deviceId("pc-1");
+    plp.admin().post(Paths.DEVICE_SAVE, "id", id, "name", "Server room");
+    assertContains(list(plp.page(Paths.DEVICE), "device-list"), "Server room", "Windows · 1 certificate");
+    certificate(request("clientcert", "linux", "pc-1", "qrc")).verify(caKeys.getPublic());
+    assertContains(list(plp.page(Paths.DEVICE), "device-list"), "Server room", "Linux · 2 certificates");
+  }
+
   /** The case of a server without the key: only while it is entered, new devices are registered. */
   @Test
   void devicesAreRegisteredWithAnEnteredKey() throws Exception
   {
     Files.delete(plp.file("service/ca.mqtt_8883.key"));
-    String[][] devices = {{"clientcertios", "ios"}, {"clientcertand", "android"}, {"clientcert", "win"}, {"clientcert", "apple"}};
+    String[][] devices = {{"clientcertios", "ios"}, {"clientcertand", "android"}, {"clientcert", "win"}, {"clientcert", "linux"}, {"clientcert", "apple"}};
     for (String[] d : devices) assertNotEquals("1", request(d[0], d[1], "dev", "qrc").optString("valid"));
     assertEquals(0, plp.count("device_certs"));
 
     assertEquals(Paths.AUTHORITY, enter(MQTT, pem(caKeys, "pkcs8", "geheim"), "geheim"));
     assertContains(authority(MQTT), "Entered, in memory only", "Forget key");
     for (String[] d : devices) certificate(request(d[0], d[1], "dev", "qrc")).verify(caKeys.getPublic());
-    assertEquals(4, plp.count("device_certs"));
+    assertEquals(5, plp.count("device_certs"));
 
     forget(MQTT);
     assertContains(authority(MQTT), "Use this key");
@@ -609,13 +632,24 @@ class CertificateTest
   @Test
   void ownCertificateIsOnlyNeededWithTls() throws Exception
   {
-    assertContains(plp.page(Paths.CERTIFICATE), "File not found: ");   // bundled mqtt.properties: ssl://
+    assertContains(authorities(), "Certificate of plp-admin", "File not found: ");   // bundled mqtt.properties: ssl://
     KeyPair keys = TestCa.ecKeys();
     TestCa.write(plp.file("own.crt"), TestCa.certificate("own", keys.getPublic(), "mqtt_8883", caKeys, CA_VALIDITY));
     Files.write(plp.file(ConfigKeys.MQTT_PROPERTIES), List.of("broker.url=ssl://localhost:8883", PlpAdmin.setting(ConfigKeys.TLS_CLIENT_CERT, plp.file("own.crt"))));
-    assertContains(plp.page(Paths.CERTIFICATE), "<b>own</b>", "For the MQTT broker · Issued by mqtt_8883");
+    String page = authorities();
+    assertContains(page, "<b>own</b>", "<b>Test CA</b>", "Certificate of plp-admin for the MQTT broker · Issued by mqtt_8883");
+    // Test CA: the one of the SmartCards, the last CA on the page
+    assertTrue(page.indexOf("<b>own</b>") < page.indexOf("<b>Test CA</b>"), "in the group of the MQTT CA");
+    assertFalse(plp.page(Paths.CERTIFICATE).contains("<b>own</b>"));
+
+    // issued by a CA that is not in ca.directory: a group of its own
+    TestCa.write(plp.file("own.crt"), TestCa.certificate("own", keys.getPublic(), "another CA", caKeys, CA_VALIDITY));
+    page = authorities();
+    assertTrue(page.indexOf("<b>own</b>") > page.indexOf("<b>Test CA</b>"), "after the CAs");
+    assertContains(page, "Issued by another CA");
+
     Files.write(plp.file(ConfigKeys.MQTT_PROPERTIES), List.of("broker.url=tcp://localhost:1883"));
-    assertContains(plp.page(Paths.CERTIFICATE), "used without TLS");
+    assertFalse(authorities().contains("Certificate of plp-admin"));
   }
 
   private String authorities()

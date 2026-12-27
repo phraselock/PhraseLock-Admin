@@ -31,7 +31,7 @@ public class ConfigPage
               OVERVIEW_DEVICES.of()),
             Page.linkRow(Paths.AUTHORITY, "seal-check", AUTHORITIES.of(),
               OVERVIEW_AUTHORITIES.of()),
-            Page.linkRow(Paths.CERTIFICATE, "certificate", CERTIFICATES.of(),
+            Page.linkRow(Paths.CERTIFICATE, "certificate", CLIENT_CERTIFICATES.of(),
               OVERVIEW_CERTIFICATES.of()),
             Page.linkRow(Paths.KEEPASS_DEVICE, "device-mobile", KEEPASS_DEVICES.of(),
               OVERVIEW_KEEPASS_DEVICES.of())

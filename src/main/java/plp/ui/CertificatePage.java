@@ -15,7 +15,7 @@ import java.util.List;
 import static j2html.TagCreator.*;
 import static plp.ui.Text.*;
 
-/** The certificate of plp-admin, and new client certificates for the API. Those of the devices: DevicePage. */
+/** New client certificates for the API. The certificate of plp-admin: AuthorityPage, those of the devices: DevicePage. */
 public class CertificatePage
 {
   /** From this many days before the end on, a certificate is marked. */
@@ -28,22 +28,13 @@ public class CertificatePage
   private static final DateTimeFormatter DATABASE = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
   private static final DateTimeFormatter ISSUED   = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
-  /** own: null if the broker is used without TLS. */
-  public static String render(Visitor visitor, List<CertificateFile> authorities, CertificateFile own, ErrorCode error)
+  public static String render(Visitor visitor, List<CertificateFile> authorities, ErrorCode error)
   {
-    return Page.render(visitor, CERTIFICATES.of(), Paths.CERTIFICATE,
-      text(CERTIFICATES_EXPLAIN.of()), null,
+    return Page.render(visitor, CLIENT_CERTIFICATES.of(), Paths.CERTIFICATE,
+      text(CLIENT_CERTIFICATES_EXPLAIN.of()), null,
       Page.errorNote(error),
 
-      each(authorities.stream().filter(f -> f.purpose() == CertificateFile.Purpose.API && f.error() == null).map(CertificatePage::newClient)),
-
-      Page.groupTitle(CERTIFICATE_OWN.of()),
-      div().withId("own-certificate").withClass("group").with(
-        own == null ? p(CERTIFICATE_OWN_UNUSED.of()).withClass("empty")
-          : own.error() != null ? errorRow(own)
-          : row("certificate", nameOf(own.certificates().get(0)), own.purpose().task.of() + " · " + issuer(own.certificates().get(0)),
-              endOf(own.certificates().get(0))))
-    );
+      each(authorities.stream().filter(f -> f.purpose() == CertificateFile.Purpose.API && f.error() == null).map(CertificatePage::newClient)));
   }
 
   // ── New client certificate for the API ────────────────────────────────────
@@ -92,7 +83,7 @@ public class CertificatePage
     return div().withClass("row").with(Page.rowStart(icon, title, span(detail), each(more))).with(validity(end));
   }
 
-  static boolean expiresSoon(LocalDateTime end)
+  private static boolean expiresSoon(LocalDateTime end)
   {
     return ChronoUnit.DAYS.between(LocalDateTime.now(), end) < EXPIRES_SOON_DAYS;
   }

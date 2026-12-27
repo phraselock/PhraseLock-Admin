@@ -425,7 +425,7 @@ if [[ -f "${PKI_MQTT_CA_DIR}/${MQTT_CA}.pem" ]]; then
   fi
 
   # MQTT CA: key group-readable by the service user, symlinked into certs/CA/service.
-  # API CA: only the certificate, for the page Certificates. Earlier versions also gave
+  # API CA: only the certificate, for the page Client Certificates. Earlier versions also gave
   # its private key to the service user, which never needed it: taken back here.
   CA_FILES=("${PKI_MQTT_CA_DIR}/${MQTT_CA}.key" "${PKI_MQTT_CA_DIR}/${MQTT_CA}.pem")
   # Links to files that are gone, for example after ca_to_root.sh

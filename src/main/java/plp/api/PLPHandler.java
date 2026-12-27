@@ -11,6 +11,7 @@ import plp.config.Paths;
 import plp.crypto.IClientCertIssuer;
 import plp.crypto.SmartCardCert;
 import plp.lib.DeviceCertStore;
+import plp.lib.DeviceOs;
 import plp.lib.DeviceStore;
 import plp.lib.SmartCardCertStore;
 import plp.lib.SmartCardConfig;
@@ -207,7 +208,7 @@ public class PLPHandler
     }
 
     String os = req.get(PLPRequest.OS);
-    if (os.equals("win") || os.equals("android"))
+    if (sendsPublicKey(os))
     {
       byte[] publicKeyPem = Base64.getDecoder().decode(req.get(PLPRequest.PUBPEMB64));
       IClientCertIssuer.CertResult cert = certIssuer.issueFromPublicKey(publicKeyPem, req.get(PLPRequest.PORT), req.get(PLPRequest.DEFAULT_MODE));
@@ -290,7 +291,7 @@ public class PLPHandler
     }
 
     String os = req.get(PLPRequest.OS);
-    if (os.equals("win") || os.equals("android"))
+    if (sendsPublicKey(os))
     {
       byte[] publicKeyPem = Base64.getDecoder().decode(req.get(PLPRequest.PUBPEMB64));
       IClientCertIssuer.CertResult cert = certIssuer.issueFromPublicKey(publicKeyPem, req.get(PLPRequest.PORT), req.get(PLPRequest.DEFAULT_MODE));
@@ -322,7 +323,14 @@ public class PLPHandler
     return PLPResponse.invalid();
   }
 
-  /** For the page Certificates. */
+  /** These devices keep their private key, only the certificate is sent back. */
+  private static boolean sendsPublicKey(String os)
+  {
+    DeviceOs known = DeviceOs.of(os);
+    return known == DeviceOs.WINDOWS || known == DeviceOs.LINUX || known == DeviceOs.ANDROID;
+  }
+
+  /** For the page Devices. */
   private static void addToList(PLPRequest req, String serialNr, Date notAfter)
   {
     DeviceCertStore.getInstance().add(serialNr, req.get(PLPRequest.DEV_ID), req.get(PLPRequest.OS), req.get(PLPRequest.PORT), notAfter);
