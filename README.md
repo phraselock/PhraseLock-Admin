@@ -66,8 +66,10 @@ Run it again to update: existing settings are offered as defaults, the admin tok
 | Public keys of the phones (KeePass sync) | the database; listed and deleted under `/admin/keepass-device` |
 
 All certificates of an installation, who signs and checks them and how long they are valid:
-[docs/certificates.md](docs/certificates.md). The page **Certificates** (`/admin/certificate`) shows the CAs, the own
-certificate for the broker and the certificates issued to phones and PCs, with their end dates.
+[docs/certificates.md](docs/certificates.md). The page **Certificate Authorities**
+(`/admin/authority`) shows the CAs and whether their private keys are available; a key that is not on the server can be entered there.
+The page **Certificates** (`/admin/certificate`) shows the certificates issued to phones and PCs and creates new client certificates
+(`.p12`) for PC, Mac and browser.
 
 - **Replaces plp-backend and plp-custom.** They must not run at the same time (plp-custom uses the same port). If the
   installer finds them running or enabled it offers to stop and disable them (`systemctl stop` / `disable`).

@@ -2,13 +2,21 @@ package plp.crypto;
 
 import org.bouncycastle.cert.X509CertificateHolder;
 import org.bouncycastle.cert.jcajce.JcaX509CertificateConverter;
+import org.bouncycastle.asn1.pkcs.PrivateKeyInfo;
+import org.bouncycastle.openssl.PEMEncryptedKeyPair;
 import org.bouncycastle.openssl.PEMKeyPair;
 import org.bouncycastle.openssl.PEMParser;
 import org.bouncycastle.openssl.jcajce.JcaPEMKeyConverter;
+import org.bouncycastle.openssl.jcajce.JceOpenSSLPKCS8DecryptorProviderBuilder;
+import org.bouncycastle.openssl.jcajce.JcePEMDecryptorProviderBuilder;
+import org.bouncycastle.pkcs.PKCS8EncryptedPrivateKeyInfo;
 
 import java.io.FileReader;
 import java.io.IOException;
+import java.io.StringReader;
+import java.security.GeneralSecurityException;
 import java.security.PrivateKey;
+import java.security.Signature;
 import java.security.cert.CertificateException;
 import java.security.cert.X509Certificate;
 
@@ -23,19 +31,18 @@ public record CaKeyStore(X509Certificate certificate, PrivateKey privateKey)
 
   public static CaKeyStore loadForPort(String caDirectory, String port) throws IOException, CertificateException
   {
-    X509Certificate cert = readCertificate(caDirectory + "/" + MQTT_PREFIX + port + ".pem");
-    PrivateKey key = readPrivateKey(caDirectory + "/" + MQTT_PREFIX + port + ".key");
-    return new CaKeyStore(cert, key);
+    return load(java.nio.file.Path.of(caDirectory, MQTT_PREFIX + port + ".pem"), java.nio.file.Path.of(caDirectory, MQTT_PREFIX + port + ".key"));
   }
 
+  /** With the key that was entered on the page Certificate Authorities, otherwise the one from the file. */
   public static CaKeyStore load(java.nio.file.Path certPath, java.nio.file.Path keyPath) throws IOException, CertificateException
   {
     X509Certificate cert = readCertificate(certPath.toString());
-    PrivateKey key = readPrivateKey(keyPath.toString());
-    return new CaKeyStore(cert, key);
+    PrivateKey entered = HandedKeys.of(cert);
+    return new CaKeyStore(cert, entered != null ? entered : readPrivateKey(keyPath.toString()));
   }
 
-  private static X509Certificate readCertificate(String path) throws IOException, CertificateException
+  static X509Certificate readCertificate(String path) throws IOException, CertificateException
   {
     try (PEMParser parser = new PEMParser(new FileReader(path)))
     {
@@ -44,20 +51,66 @@ public record CaKeyStore(X509Certificate certificate, PrivateKey privateKey)
     }
   }
 
-  private static PrivateKey readPrivateKey(String path) throws IOException
+  static PrivateKey readPrivateKey(String path) throws IOException
   {
     try (PEMParser parser = new PEMParser(new FileReader(path)))
     {
-      Object obj = parser.readObject();
-      if (obj instanceof PEMKeyPair pemKeyPair)
+      PrivateKey key = toPrivateKey(parser.readObject());
+      if (key == null) throw new IOException("Unsupported CA key format: " + path);
+      return key;
+    }
+  }
+
+  /** Reads a private key in PEM format. password: only used if the key is encrypted. */
+  public static PrivateKey parsePrivateKey(String pem, String password) throws Exception
+  {
+    try (PEMParser parser = new PEMParser(new StringReader(pem)))
+    {
+      Object obj;
+      while ((obj = parser.readObject()) != null)   // openssl may write the curve before the key
       {
-        return new JcaPEMKeyConverter().setProvider("BC").getKeyPair(pemKeyPair).getPrivate();
+        if (obj instanceof PKCS8EncryptedPrivateKeyInfo encrypted)
+          obj = encrypted.decryptPrivateKeyInfo(new JceOpenSSLPKCS8DecryptorProviderBuilder().setProvider("BC").build(password.toCharArray()));
+        if (obj instanceof PEMEncryptedKeyPair encrypted)
+          obj = encrypted.decryptKeyPair(new JcePEMDecryptorProviderBuilder().setProvider("BC").build(password.toCharArray()));
+        PrivateKey key = toPrivateKey(obj);
+        if (key != null) return key;
       }
-      if (obj instanceof org.bouncycastle.asn1.pkcs.PrivateKeyInfo pkInfo)
-      {
-        return new JcaPEMKeyConverter().setProvider("BC").getPrivateKey(pkInfo);
-      }
-      throw new IOException("Unsupported CA key format: " + path);
+      throw new IOException("No private key");
+    }
+  }
+
+  /** null if it is something else. */
+  private static PrivateKey toPrivateKey(Object pem) throws IOException
+  {
+    if (pem instanceof PEMKeyPair pemKeyPair)
+    {
+      return new JcaPEMKeyConverter().setProvider("BC").getKeyPair(pemKeyPair).getPrivate();
+    }
+    if (pem instanceof PrivateKeyInfo pkInfo)
+    {
+      return new JcaPEMKeyConverter().setProvider("BC").getPrivateKey(pkInfo);
+    }
+    return null;
+  }
+
+  /** The private key belongs to the certificate. */
+  public boolean isPair()
+  {
+    try
+    {
+      byte[] test = {1};
+      Signature signature = Signature.getInstance(certificate.getPublicKey().getAlgorithm().startsWith("EC") ? "SHA256withECDSA" : "SHA256withRSA", "BC");
+      signature.initSign(privateKey);
+      signature.update(test);
+      byte[] signed = signature.sign();
+      signature.initVerify(certificate.getPublicKey());   // with the certificate itself Java refuses a CA
+      signature.update(test);
+      return signature.verify(signed);
+    }
+    catch (GeneralSecurityException e)   // another type of key
+    {
+      return false;
     }
   }
 }

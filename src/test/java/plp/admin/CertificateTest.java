@@ -1,26 +1,38 @@
 package plp.admin;
 
+import org.bouncycastle.jce.provider.BouncyCastleProvider;
+import org.bouncycastle.openssl.PKCS8Generator;
+import org.bouncycastle.openssl.jcajce.JcaPEMWriter;
 import org.bouncycastle.openssl.jcajce.JcaPKCS8Generator;
+import org.bouncycastle.openssl.jcajce.JceOpenSSLPKCS8EncryptorBuilder;
+import org.bouncycastle.openssl.jcajce.JcePEMEncryptorBuilder;
 import org.json.JSONObject;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.Execution;
+import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import plp.api.PLPRequest;
 import plp.config.ConfigKeys;
 import plp.config.Paths;
+import plp.support.Browser;
 import plp.support.PlpAdmin;
 import plp.support.PlpCore;
 import plp.support.TestCa;
 
 import java.io.ByteArrayInputStream;
+import java.io.StringWriter;
 import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.security.KeyPair;
 import java.security.KeyStore;
+import java.security.Provider;
 import java.security.cert.CertificateFactory;
+import java.security.cert.X509CRL;
 import java.security.cert.X509Certificate;
 import java.time.Duration;
 import java.time.LocalDate;
@@ -30,12 +42,14 @@ import java.util.HexFormat;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static plp.support.Html.assertContains;
 import static plp.support.Html.assertContainsNot;
 import static plp.support.Html.list;
 import static plp.support.Html.rows;
 
-/** Page Certificates: the CAs, and the certificates that phones and PCs get from the API. */
+/** Pages Certificate Authorities and Certificates: the CAs and their keys, and the certificates that phones and PCs get from the API. */
+@Execution(ExecutionMode.CONCURRENT)
 class CertificateTest
 {
   private static final String   PORT        = "8883";
@@ -141,8 +155,8 @@ class CertificateTest
   void authoritiesAreShownWithTheirIssuer() throws Exception
   {
     String cas = authorities();
-    assertContains(cas, "MQTT: mqtt_8883", "phones and PCs · No intermediate", "Until " + CA_END, "SmartCard: Test CA");
-    assertContainsNot(cas, "API");
+    assertContains(cas, "<b>mqtt_8883</b>", "phones and PCs · No intermediate", "Until " + CA_END, "<b>Test CA</b>");
+    assertContainsNot(cas, "id=\"API");
 
     KeyPair root  = TestCa.ecKeys();
     KeyPair inter = TestCa.ecKeys();
@@ -154,8 +168,277 @@ class CertificateTest
     Files.write(plp.file(ConfigKeys.SMARTCARD_PROPERTIES), List.of(PlpAdmin.setting(ConfigKeys.CA_CERT, plp.file("inter.crt")),
       PlpAdmin.setting(ConfigKeys.CA_CHAIN, plp.file("chain.pem"))));
     cas = authorities();
-    assertContains(cas, "API: My Root", "SmartCard: My Intermediate", "card certificates · Issued by My Root", "SmartCard: My Root", "Signs the intermediate · Root");
-    assertEquals(4, rows(cas, "ca-list"));
+    assertContains(authority("API-ca.server.example.com.pem"), "<b>My Root</b>", "No intermediate");
+    assertContains(authority("SMARTCARD-inter.crt"), "<b>My Intermediate</b>", "card certificates · Issued by My Root", "<b>My Root</b>", "Signs the intermediate · Root");
+  }
+
+  /** As PhraseLock-Bridge creates them: ca.*.pem contains the intermediate and the root, ca.directory only links to it. */
+  @Test
+  void devicesGetCertificatesFromAnIntermediate() throws Exception
+  {
+    createIntermediate(CA_VALIDITY);
+    assertContains(authorities(), "<b>mqtt_8883 CA</b>", "phones and PCs · Issued by mqtt_8883 Root CA", "<b>mqtt_8883 Root CA</b>", "Signs the intermediate · Root");
+    assertContainsNot(authorities(), "Renew");
+
+    for (String[] device : new String[][]{{"clientcertios", "ios"}, {"clientcertand", "android"}})
+    {
+      JSONObject answer = request(device[0], device[1], "dev-1", "qrc");
+      X509Certificate cert = certificate(answer);
+      cert.verify(caKeys.getPublic());
+      assertEquals("CN=mqtt_8883 CA", cert.getIssuerX500Principal().getName());
+    }
+    assertEquals(2, plp.count("device_certs"));
+  }
+
+  @Test
+  void commandToRenewIsShownBeforeTheEnd() throws Exception
+  {
+    Path area = createIntermediate(Duration.ofDays(30));
+    assertContainsNot(authorities(), "Renew");   // without the script there is nothing to call
+    Files.createFile(area.resolve("make_intermediate.sh"));
+    assertContains(authorities(), "Expires in 29 days", "cd " + area + " &amp;&amp; ./make_intermediate.sh 8883 &lt;root key file&gt;");
+  }
+
+  // ── Keys of the CAs, client certificate for the API ───────────────────────
+
+  private static final Provider BC       = new BouncyCastleProvider();
+  private static final String   API_FILE = "ca.server.example.com.pem";
+  private static final String   API      = "API-" + API_FILE;
+  private static final String   MQTT     = "MQTT-ca.mqtt_8883.pem";
+  private static final String   CARD     = "SMARTCARD-ca.crt";
+
+  @Test
+  void rootKeyDoesNotBelongOnTheServer() throws Exception
+  {
+    Path area = createIntermediate(CA_VALIDITY);
+    Files.move(plp.file("service/ca.mqtt_8883.key"), area.resolve("CA/ca.mqtt_8883.key"));
+    assertContains(authority(MQTT), "Read from file", area.resolve("CA/ca.mqtt_8883.key") + "<", "Private key of mqtt_8883 CA", "Its private key is not on this server");
+    assertContainsNot(authority(MQTT), "rm /");
+    Files.createFile(area.resolve("CA/root.mqtt_8883.key"));
+    assertContains(authority(MQTT), "Its private key is still on this server. Copy it", "rm " + area.resolve("CA/root.mqtt_8883.key") + "<");
+  }
+
+  @Test
+  void stateOfTheKeyIsNamed() throws Exception
+  {
+    Path file = plp.file("service/ca.mqtt_8883.key");
+    assertContains(authority(MQTT), "Read from file", "Needed to register new phones and PCs");
+    assertContains(authority(CARD), "Read from file");
+    assertContainsNot(authorities(), "Use this key", "Forget key");
+
+    for (String content : new String[]{"no key", pem(caKeys, "pkcs8", "geheim"), pem(TestCa.ecKeys(), "pkcs8", null)})
+    {
+      Files.writeString(file, content);
+      assertContains(authority(MQTT), ">Missing<", "Has a password or does not belong to this CA: ", "Use this key");
+    }
+    if (file.toFile().setReadable(false) && !Files.isReadable(file)) assertContains(authority(MQTT), "no right to read ");
+    Files.delete(file);
+    assertContains(authority(MQTT), ">Missing<", "No file " + file.getParent().toRealPath());
+  }
+
+  /** The case of a server without the key: only while it is entered, new devices are registered. */
+  @Test
+  void devicesAreRegisteredWithAnEnteredKey() throws Exception
+  {
+    Files.delete(plp.file("service/ca.mqtt_8883.key"));
+    String[][] devices = {{"clientcertios", "ios"}, {"clientcertand", "android"}, {"clientcert", "win"}, {"clientcert", "apple"}};
+    for (String[] d : devices) assertNotEquals("1", request(d[0], d[1], "dev", "qrc").optString("valid"));
+    assertEquals(0, plp.count("device_certs"));
+
+    assertEquals(Paths.AUTHORITY, enter(MQTT, pem(caKeys, "pkcs8", "geheim"), "geheim"));
+    assertContains(authority(MQTT), "Entered, in memory only", "Forget key");
+    for (String[] d : devices) certificate(request(d[0], d[1], "dev", "qrc")).verify(caKeys.getPublic());
+    assertEquals(4, plp.count("device_certs"));
+
+    forget(MQTT);
+    assertContains(authority(MQTT), "Use this key");
+    assertNotEquals("1", request("clientcertios", "ios", "dev", "qrc").optString("valid"));
+  }
+
+  @Test
+  void smartCardsWithAnEnteredKey() throws Exception
+  {
+    String card   = plp.createSmartCard("anna");
+    String serial = plp.issueCertificate(card);
+    String key    = Files.readString(plp.file("ca.key"));   // RSA
+    Files.delete(plp.file("ca.key"));
+
+    assertContains(plp.admin().post(Paths.SMARTCARD_CERT_ISSUE, "user", card).location(), "error=cert");
+    assertEquals(1, plp.count("smartcard_certs"));
+    assertEquals(200, plp.admin().post(Paths.SMARTCARD_CERT_P12, "serial", serial, "password", "x").status());   // needs no key of the CA
+    assertContains(plp.admin().post(Paths.SMARTCARD_CERT_REVOKE, "serial", serial, "user", card).location(), "error=crl");
+    assertContains(plp.page(Paths.SMARTCARD, Paths.PARAM_SELECT, card, Paths.PARAM_ERROR, "crl"), "revocation list was not written");
+    assertEquals(0, revoked());
+
+    assertEquals(Paths.AUTHORITY, enter(CARD, key, ""));
+    assertEquals(1, revoked());   // made up for
+    assertContains(authority(CARD), "Entered, in memory only");
+    assertContainsNot(plp.admin().post(Paths.SMARTCARD_CERT_ISSUE, "user", card).location(), "error");
+    assertEquals(2, plp.count("smartcard_certs"));
+  }
+
+  private int revoked() throws Exception
+  {
+    try (var in = Files.newInputStream(plp.crlFile()))
+    {
+      var entries = ((X509CRL) CertificateFactory.getInstance("X.509").generateCRL(in)).getRevokedCertificates();
+      return entries == null ? 0 : entries.size();
+    }
+  }
+
+  @Test
+  void clientCertificateWithTheKeyOnTheServer() throws Exception
+  {
+    KeyPair api = createApi();
+    TestCa.write(plp.file("service/ca.server.example.com.key"), api.getPrivate());
+    assertContains(authority(API), "Read from file", "rm " + plp.file("service/ca.server.example.com.key") + "<");
+    assertContains(plp.page(Paths.CERTIFICATE), "Create .p12");
+    assertClientCertificate(api);
+  }
+
+  @ParameterizedTest
+  @CsvSource({"openssl,", "pkcs8,", "pkcs8,geheim $1", "legacy,geheim"})
+  void clientCertificateWithAnEnteredKey(String format, String password) throws Exception
+  {
+    KeyPair api = createApi();
+    assertContains(authority(API), "Use this key");
+    assertContains(plp.page(Paths.CERTIFICATE), "The private key of the API CA is missing");
+    assertEquals(303, p12("x", "y").status());
+
+    assertEquals(Paths.AUTHORITY, enter(API, pem(api, format, password), password == null ? "" : password));
+    assertClientCertificate(api);
+    forget(API);
+    assertEquals(303, p12("x", "y").status());
+  }
+
+  @Test
+  void enteredKeyIsOnlyInMemory() throws Exception
+  {
+    KeyPair api = createApi();
+    String  pem = pem(api, "pkcs8", null);
+    enter(API, pem, "");
+    p12("pc", "p12-password");
+    String secret = pem.split("\n")[1];
+    try (var files = Files.walk(plp.file("")))
+    {
+      for (Path f : files.filter(Files::isRegularFile).toList())
+        assertContainsNot(Files.readString(f, StandardCharsets.ISO_8859_1), secret, "p12-password");
+    }
+    assertContainsNot(authorities(), secret);
+    plp.restart(settings());
+    assertContains(authority(API), "Use this key");
+  }
+
+  @Test
+  void wrongKeysAreRefused() throws Exception
+  {
+    KeyPair api = createApi();
+    String unreadable = Paths.AUTHORITY + "?error=key-unreadable";
+    String wrong      = Paths.AUTHORITY + "?error=key-wrong";
+    assertEquals(unreadable, enter(API, "", ""));
+    assertEquals(unreadable, enter(API, "no key", ""));
+    assertEquals(unreadable, enter(API, pem(api, "pkcs8", "right"), "wrong"));
+    assertEquals(unreadable, enter(API, pem(api, "pkcs8", "right"), ""));
+    assertEquals(unreadable, enter(API, Files.readString(plp.file("service/" + API_FILE)), ""));   // the certificate
+    assertEquals(wrong, enter(API, pem(caKeys, "pkcs8", null), ""));
+    assertEquals(wrong, enter(API, Files.readString(plp.file("ca.key")), ""));   // RSA for EC
+    assertEquals(wrong, enter(CARD, pem(api, "pkcs8", null), ""));               // EC for RSA
+    assertEquals(Paths.AUTHORITY + "?error=save", enter("API-../ca.crt", "x", ""));
+    assertContains(plp.page(Paths.AUTHORITY, Paths.PARAM_ERROR, "key-wrong"), "does not belong to this CA");
+    assertContainsNot(authorities(), "Entered, in memory only");
+  }
+
+  /** The key of the MQTT CA must not sign certificates for the API. */
+  @Test
+  void p12IsOnlyForTheApi()
+  {
+    assertEquals(303, plp.admin().post(Paths.CERTIFICATE_P12, "ca", MQTT, "name", "x", "password", "y").status());
+  }
+
+  @Test
+  void keysAndCertificatesNeedALogin() throws Exception
+  {
+    KeyPair api = createApi();
+    for (String path : new String[]{Paths.AUTHORITY, Paths.AUTHORITY_KEY, Paths.AUTHORITY_KEY_FORGET, Paths.CERTIFICATE_P12})
+    {
+      Browser.Response r = plp.browser().post(path, "ca", API, "name", "x", "password", "", "key", pem(api, "pkcs8", null));
+      assertContains(r.location().isEmpty() ? String.valueOf(r.status()) : r.location(), r.location().isEmpty() ? "40" : Paths.LOGIN);
+    }
+    assertContains(plp.browser().get(Paths.AUTHORITY).location(), Paths.LOGIN);
+    assertContains(authority(API), "Use this key");
+  }
+
+  /** Root and intermediate as from PhraseLock-Bridge, without the key. Returns the keys of the intermediate. */
+  private KeyPair createApi() throws Exception
+  {
+    KeyPair root = TestCa.ecKeys();
+    KeyPair api  = TestCa.ecKeys();
+    TestCa.write(plp.file("service/" + API_FILE),
+      TestCa.certificate("server.example.com CA", api.getPublic(), "server.example.com Root CA", root, CA_VALIDITY),
+      TestCa.certificate("server.example.com Root CA", root.getPublic(), "server.example.com Root CA", root, CA_VALIDITY));
+    return api;
+  }
+
+  private static String pem(KeyPair keys, String format, String password) throws Exception
+  {
+    StringWriter text = new StringWriter();
+    try (JcaPEMWriter writer = new JcaPEMWriter(text))
+    {
+      switch (format)
+      {
+        case "openssl" -> writer.writeObject(keys.getPrivate());
+        case "legacy"  -> writer.writeObject(keys.getPrivate(), new JcePEMEncryptorBuilder("AES-256-CBC").setProvider(BC).build(password.toCharArray()));
+        default        -> writer.writeObject(new JcaPKCS8Generator(keys.getPrivate(), password == null ? null
+          : new JceOpenSSLPKCS8EncryptorBuilder(PKCS8Generator.AES_256_CBC).setProvider(BC).setPassword(password.toCharArray()).build()));
+      }
+    }
+    return text.toString();
+  }
+
+  /** Returns the address that is shown then. */
+  private String enter(String ca, String pem, String password)
+  {
+    return plp.admin().post(Paths.AUTHORITY_KEY, "ca", ca, "key", pem, "password", password).location();
+  }
+
+  private void forget(String ca)
+  {
+    plp.admin().post(Paths.AUTHORITY_KEY_FORGET, "ca", ca);
+  }
+
+  private Browser.Response p12(String name, String password)
+  {
+    return plp.admin().post(Paths.CERTIFICATE_P12, "ca", API, "name", name, "password", password);
+  }
+
+  private void assertClientCertificate(KeyPair api) throws Exception
+  {
+    Browser.Response r = p12("PC \"1\"/Büro", "geheim");
+    assertEquals(200, r.status());
+    assertEquals("attachment; filename=\"PC__1__B_ro.p12\"", r.header("Content-Disposition"));
+    KeyStore p12 = KeyStore.getInstance("PKCS12");
+    p12.load(new ByteArrayInputStream(r.bytes()), "geheim".toCharArray());
+    String alias = p12.aliases().nextElement();
+    X509Certificate cert = (X509Certificate) p12.getCertificate(alias);
+    cert.verify(api.getPublic());
+    assertContains(cert.getSubjectX500Principal().getName(), "Büro");
+    assertEquals(List.of("1.3.6.1.5.5.7.3.2", "1.3.6.1.4.1.59269.100.14"), cert.getExtendedKeyUsage());
+    assertEquals(3, p12.getCertificateChain(alias).length);
+    assertEquals("EC", p12.getKey(alias, "geheim".toCharArray()).getAlgorithm());
+  }
+
+  /** Returns the directory of the area, with the CA in CA/. */
+  private Path createIntermediate(Duration validity) throws Exception
+  {
+    Path area = Files.createDirectories(plp.file("pki")).toRealPath();
+    Files.createDirectory(area.resolve("CA"));
+    KeyPair root = TestCa.ecKeys();
+    TestCa.write(area.resolve("CA/ca.mqtt_8883.pem"),
+      TestCa.certificate("mqtt_8883 CA", caKeys.getPublic(), "mqtt_8883 Root CA", root, validity),
+      TestCa.certificate("mqtt_8883 Root CA", root.getPublic(), "mqtt_8883 Root CA", root, CA_VALIDITY));
+    Files.delete(plp.file("service/ca.mqtt_8883.pem"));
+    Files.createSymbolicLink(plp.file("service/ca.mqtt_8883.pem"), area.resolve("CA/ca.mqtt_8883.pem"));
+    return area;
   }
 
   @Test
@@ -179,10 +462,18 @@ class CertificateTest
     assertContains(plp.page(Paths.CERTIFICATE), "used without TLS");
   }
 
-  /** The group with the CAs only. */
   private String authorities()
   {
-    String page = plp.page(Paths.CERTIFICATE);
-    return page.substring(page.indexOf("id=\"ca-list\""), page.indexOf("Certificate of plp-admin"));
+    return plp.page(Paths.AUTHORITY);
+  }
+
+  /** The part of a CA on the page. */
+  private String authority(String id)
+  {
+    String page = authorities();
+    int start = page.indexOf("id=\"" + id + "\"");
+    if (start < 0) throw new AssertionError("No CA " + id);
+    int end = page.indexOf("group-title", start);
+    return page.substring(start, end < 0 ? page.length() : end);
   }
 }

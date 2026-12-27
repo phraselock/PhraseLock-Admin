@@ -139,7 +139,8 @@ public class SmartCardHandler
 
     config.routes.post(Paths.SMARTCARD_CERT_ISSUE, ctx ->
     {
-      String userId = ctx.formParam("user");
+      String    userId = ctx.formParam("user");
+      ErrorCode error  = null;
       try
       {
         SmartCardUserStore.User user = SmartCardUserStore.getInstance().findById(Integer.parseInt(userId));
@@ -148,8 +149,12 @@ public class SmartCardHandler
           SmartCardCert.load().issue(user.username(), user.domain(), user.name());
         }
       }
-      catch (Exception e) { Log.e("[SmartCardHandler] issue: " + e.getMessage()); }
-      UserHandler.redirect(ctx, PAGE, UserHandler.intParam(userId), null);
+      catch (Exception e)
+      {
+        Log.e("[SmartCardHandler] issue: " + e.getMessage());
+        error = ErrorCode.CERT_FAILED;
+      }
+      UserHandler.redirect(ctx, PAGE, UserHandler.intParam(userId), error);
     });
 
     // ── PKCS#12 download (password chosen by the admin, nothing is stored) ────
@@ -187,8 +192,7 @@ public class SmartCardHandler
     config.routes.post(Paths.SMARTCARD_CERT_DELETE,    ctx -> deleteRevokedCert(ctx));
 
     // CRL on startup, so the file exists before the first change
-    try { SmartCardCert.load().writeCrl(); }
-    catch (Exception e) { Log.e("[SmartCardHandler] writeCrl: " + e.getMessage()); }
+    updateCrl();
 
     // ── Delete ────────────────────────────────────────────────────────────────
 
@@ -205,18 +209,33 @@ public class SmartCardHandler
 
   // ── Helpers ───────────────────────────────────────────────────────────────
 
+  /** Writes the revocation list. Returns false if that is not possible, for example without the key of the CA. */
+  static boolean updateCrl()
+  {
+    try
+    {
+      SmartCardCert.load().writeCrl();
+      return true;
+    }
+    catch (Exception e)
+    {
+      Log.e("[SmartCardHandler] writeCrl: " + e.getMessage());
+      return false;
+    }
+  }
+
   private static void setRevoked(io.javalin.http.Context ctx, boolean revoked)
   {
     String serial = ctx.formParam("serial");
     String userId = ctx.formParam("user");
+    ErrorCode error = null;
     if (serial != null && !serial.isBlank())
     {
       SmartCardCertStore.getInstance().setRevoked(serial, revoked);
       Log.i("[SmartCardHandler] Cert " + serial + (revoked ? " revoked" : " reinstated"));
-      try { SmartCardCert.load().writeCrl(); }
-      catch (Exception e) { Log.e("[SmartCardHandler] writeCrl: " + e.getMessage()); }
+      if (!updateCrl()) error = ErrorCode.CRL_FAILED;
     }
-    UserHandler.redirect(ctx, PAGE, UserHandler.intParam(userId), null);
+    UserHandler.redirect(ctx, PAGE, UserHandler.intParam(userId), error);
   }
 
   /** Deletes a revoked certificate. Active certificates are refused (revoke first). The CRL is rewritten without its entry. */
@@ -224,20 +243,20 @@ public class SmartCardHandler
   {
     String serial = ctx.formParam("serial");
     String userId = ctx.formParam("user");
+    ErrorCode error = null;
     if (serial != null && !serial.isBlank())
     {
       if (SmartCardCertStore.getInstance().deleteRevoked(serial))
       {
         Log.i("[SmartCardHandler] Revoked cert " + serial + " deleted");
-        try { SmartCardCert.load().writeCrl(); }
-        catch (Exception e) { Log.e("[SmartCardHandler] writeCrl: " + e.getMessage()); }
+        if (!updateCrl()) error = ErrorCode.CRL_FAILED;
       }
       else
       {
         Log.e("[SmartCardHandler] Cert " + serial + " not deleted (not found or not revoked)");
       }
     }
-    UserHandler.redirect(ctx, PAGE, UserHandler.intParam(userId), null);
+    UserHandler.redirect(ctx, PAGE, UserHandler.intParam(userId), error);
   }
 
   private static String loadDefaultDomain()

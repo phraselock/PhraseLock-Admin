@@ -26,8 +26,10 @@ public class ConfigPage
               "Label, tags and QR code for the phone"),
             Page.linkRow(Paths.FIDO, "key", "FIDO Keys",
               "Registration codes and registered keys"),
+            Page.linkRow(Paths.AUTHORITY, "seal-check", "Certificate Authorities",
+              "Who signs, until when, and the private keys for it"),
             Page.linkRow(Paths.CERTIFICATE, "certificate", "Certificates",
-              "Who signs, until when, and which devices have one"),
+              "Which devices have one, new .p12 for PC, Mac and browser"),
             Page.linkRow(Paths.KEEPASS_DEVICE, "device-mobile", "KeePass Devices",
               "Stored keys of the synchronized phones")
           )

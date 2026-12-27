@@ -38,6 +38,7 @@ import java.security.cert.X509Certificate;
 import java.security.spec.ECGenParameterSpec;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Date;
 import java.util.HexFormat;
@@ -57,6 +58,9 @@ public class ClientCert implements IClientCertIssuer
   private static final String CN_C = "com.phraselock.cc.c";
   private static final String CN_D = "com.phraselock.cc.d";
   private static final int SERIAL_BYTES = 32;
+
+  /** client_eku_oid_bootstrap in clients-api/pki.conf.txt of PhraseLock-Bridge. */
+  private static final String EKU_OID_API = "1.3.6.1.4.1.59269.100.14";
 
   private static final Duration PUBKEY_CERT_VALIDITY = Duration.ofDays(3650); // 10 years
   private static final Duration ECC_CERT_VALIDITY = Duration.ofDays(7300);    // 20 years
@@ -131,10 +135,7 @@ public class ClientCert implements IClientCertIssuer
   private Pkcs12Result issuePkcs12Internal(String password, String port, String cn, List<String> ekuOids) throws Exception
   {
     CaKeyStore ca = CaKeyStore.loadForPort(caDirectory, port);
-
-    KeyPairGenerator keyPairGenerator = KeyPairGenerator.getInstance("EC", "BC");
-    keyPairGenerator.initialize(new ECGenParameterSpec("secp256r1"), new SecureRandom());
-    KeyPair keyPair = keyPairGenerator.generateKeyPair();
+    KeyPair keyPair = generateKeyPair();
 
     String serialHex = randomSerialHex();
     X509Certificate cert = signCertificate(ca, buildSubject(cn), keyPair.getPublic(), serialHex, ECC_CERT_VALIDITY, ekuOids);
@@ -147,6 +148,33 @@ public class ClientCert implements IClientCertIssuer
     ByteArrayOutputStream out = new ByteArrayOutputStream();
     pkcs12.store(out, password.toCharArray());
     return new Pkcs12Result(serialHex, HexFormat.of().formatHex(out.toByteArray()), endOf(cert, ca));
+  }
+
+  /**
+   * Port of clients-api/make_client.sh of PhraseLock-Bridge: client certificate for the API as PKCS12, with the CA and
+   * the certificates above it. chain: the CA first.
+   */
+  public static byte[] issueApiPkcs12(CaKeyStore ca, List<X509Certificate> chain, String cn, String password) throws Exception
+  {
+    KeyPair keyPair = generateKeyPair();
+    X509Certificate cert = signCertificate(ca, buildSubject(cn), keyPair.getPublic(), randomSerialHex(), PUBKEY_CERT_VALIDITY, List.of(EKU_OID_API));
+
+    List<X509Certificate> all = new ArrayList<>(chain);
+    all.add(0, cert);
+    KeyStore pkcs12 = KeyStore.getInstance("PKCS12");   // the one of Java encrypts with AES-256, as openssl does
+    pkcs12.load(null, null);
+    pkcs12.setKeyEntry(cn, keyPair.getPrivate(), password.toCharArray(), all.toArray(new X509Certificate[0]));
+
+    ByteArrayOutputStream out = new ByteArrayOutputStream();
+    pkcs12.store(out, password.toCharArray());
+    return out.toByteArray();
+  }
+
+  private static KeyPair generateKeyPair() throws Exception
+  {
+    KeyPairGenerator keyPairGenerator = KeyPairGenerator.getInstance("EC", "BC");
+    keyPairGenerator.initialize(new ECGenParameterSpec("secp256r1"), new SecureRandom());
+    return keyPairGenerator.generateKeyPair();
   }
 
   /** A certificate is accepted only as long as its CA is valid too. */

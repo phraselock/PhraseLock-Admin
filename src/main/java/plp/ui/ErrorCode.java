@@ -22,6 +22,17 @@ public enum ErrorCode
   HAS_CERTS("has-certs",
     "Not deleted: there are certificates for this SmartCard. Revoke and delete them first, or archive the user to hide " +
     "the SmartCard. A deleted certificate also leaves the CRL and is accepted again until it expires."),
+  KEY_UNREADABLE("key-unreadable",
+    "Not taken: this is not a private key in PEM format, or its password is wrong."),
+  KEY_WRONG("key-wrong",
+    "Not taken: this key does not belong to this CA."),
+  P12_FAILED("p12",
+    "No .p12 created. Name and password are required; for other causes see the log of plp-admin."),
+  CERT_FAILED("cert",
+    "No certificate issued. The private key of the SmartCard CA may be missing, see the page Certificate Authorities."),
+  CRL_FAILED("crl",
+    "Saved, but the revocation list was not written: Windows does not know the change yet. The private key of the SmartCard " +
+    "CA may be missing, see the page Certificate Authorities. The list is written as soon as the key is entered."),
   ASSIGNED("assigned",
     "Not assigned: the entry already belongs to another user."),
   /** UserPage shows the entries that are in the way instead of this text. */

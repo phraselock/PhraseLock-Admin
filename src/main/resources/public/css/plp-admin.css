@@ -206,3 +206,7 @@ input[readonly] { background: #F4F6F9; color: var(--explain); }
 .who > span { min-width: 0; overflow-wrap: anywhere; }
 .who b { display: block; font-weight: 600; }
 .who small { display: block; color: var(--secondary); font-size: 12px; }
+
+/* Certificate Authorities: enter a key */
+.key-form textarea { min-height: 110px; resize: vertical; }
+.key-form.drop textarea { background: var(--selected); }

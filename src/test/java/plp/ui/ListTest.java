@@ -227,7 +227,7 @@ class ListTest
     Pattern inline = Pattern.compile("<script>|<script [^>]*>[^<]| on[a-z]+=\"");
     Pattern file   = Pattern.compile("src=\"(" + Paths.JS + "/[^\"]+)");
     for (String path : new String[]{Paths.LOGIN, Paths.CONFIG, Paths.USER, Paths.select(Paths.USER, Integer.parseInt(quotedId)), Paths.SMARTCARD,
-      Paths.KEEPASS, Paths.FIDO, Paths.select(Paths.FIDO, Integer.parseInt(quotedId)), Paths.KEEPASS_DEVICE, Paths.CERTIFICATE, Paths.APPLICATION_CONFIG})
+      Paths.KEEPASS, Paths.FIDO, Paths.select(Paths.FIDO, Integer.parseInt(quotedId)), Paths.KEEPASS_DEVICE, Paths.AUTHORITY, Paths.CERTIFICATE, Paths.APPLICATION_CONFIG})
     {
       // the login page is only shown without a session
       Browser.Response r = (path.equals(Paths.LOGIN) ? plp.browser() : plp.admin()).get(path);

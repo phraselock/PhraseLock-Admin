@@ -12,12 +12,11 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
-import java.util.ArrayList;
 import java.util.List;
 
 import static j2html.TagCreator.*;
 
-/** Who signs certificates, until when, and which devices have one. Only shows, changes nothing. */
+/** Which devices have a certificate, the one of plp-admin, and new client certificates for the API. */
 public class CertificatePage
 {
   private static final String LIST = "certificate-list";
@@ -33,13 +32,13 @@ public class CertificatePage
   private static final DateTimeFormatter ISSUED   = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
   /** own: null if the broker is used without TLS. */
-  public static String render(Visitor visitor, List<CertificateFile> authorities, CertificateFile own, Found<DeviceCertStore.Cert> certs, String search)
+  public static String render(Visitor visitor, List<CertificateFile> authorities, CertificateFile own, Found<DeviceCertStore.Cert> certs, String search, ErrorCode error)
   {
     return Page.render(visitor, "Certificates", Paths.CERTIFICATE,
-      text("Who signs, and which devices have a certificate for the MQTT broker."), null,
+      text("Which devices have a certificate for the MQTT broker, and new ones for the API."), null,
+      Page.errorNote(error),
 
-      Page.groupTitle("Certification authorities"),
-      div().withId("ca-list").withClass("group").with(authorities.stream().flatMap(f -> authorityRows(f).stream()).toList()),
+      each(authorities.stream().filter(f -> f.purpose() == CertificateFile.Purpose.API && f.error() == null).map(CertificatePage::newClient)),
 
       Page.groupTitle("Certificate of plp-admin"),
       div().withId("own-certificate").withClass("group").with(
@@ -56,19 +55,31 @@ public class CertificatePage
     );
   }
 
-  /** The CA that signs, then the certificates above it. */
-  private static List<DomContent> authorityRows(CertificateFile file)
+  // ── New client certificate for the API ────────────────────────────────────
+
+  private static DomContent newClient(CertificateFile api)
   {
-    if (file.error() != null) return List.of(errorRow(file));
-    List<DomContent> rows = new ArrayList<>();
-    for (X509Certificate c : file.certificates())
-    {
-      boolean signs = rows.isEmpty();
-      boolean root  = CertificateFile.isRoot(c);
-      String  above = root ? (signs ? "No intermediate" : "Root") : issuer(c);
-      rows.add(row("certificate", file.purpose().label + ": " + nameOf(c), (signs ? file.purpose().task : "Signs the intermediate") + " · " + above, endOf(c)));
-    }
-    return rows;
+    return each(
+      Page.groupTitle("New client certificate for PC, Mac or browser"),
+      div().withClass("group").with(api.key() != null ? p12Form(api)
+        : p(text("The private key of the API CA is missing. Enter it on the page "), a("Certificate Authorities").withHref(Paths.AUTHORITY).withClass("link"), text("."))
+            .withClass("empty")));
+  }
+
+  private static DomContent p12Form(CertificateFile api)
+  {
+    return form().withMethod("post").withAction(Paths.CERTIFICATE_P12).withClass("pad").with(
+      Page.hidden("ca", api.id()),
+      div().withClass("fields").with(
+        Page.field("name", "Name", api.name(), "", false),
+        div(
+          label("Password for the .p12").attr("for", "f-password"),
+          input().withType("password").withName("password").withId("f-password").attr("autocomplete", "new-password").isRequired())
+      ),
+      div().withClass("actions").with(
+        button("Create .p12").withType("submit").withClass("button main"),
+        span("The file is downloaded and not kept on the server.").withClass("muted"))
+    );
   }
 
   private static DomContent deviceRow(DeviceCertStore.Cert c)
@@ -80,14 +91,19 @@ public class CertificatePage
       LocalDateTime.parse(c.notAfter(), DATABASE));
   }
 
-  private static DomContent errorRow(CertificateFile file)
+  static DomContent errorRow(CertificateFile file)
   {
     return div().withClass("row off").with(Page.rowStart("certificate", file.purpose().label, span(file.error())));
   }
 
-  private static DomContent row(String icon, String title, String detail, LocalDateTime end)
+  static DomContent row(String icon, String title, String detail, LocalDateTime end, DomContent... more)
   {
-    return div().withClass("row").with(Page.rowStart(icon, title, span(detail))).with(validity(end));
+    return div().withClass("row").with(Page.rowStart(icon, title, span(detail), each(more))).with(validity(end));
+  }
+
+  static boolean expiresSoon(LocalDateTime end)
+  {
+    return ChronoUnit.DAYS.between(LocalDateTime.now(), end) < EXPIRES_SOON_DAYS;
   }
 
   private static DomContent validity(LocalDateTime end)
@@ -95,21 +111,21 @@ public class CertificatePage
     LocalDateTime now = LocalDateTime.now();
     if (end.isBefore(now)) return Page.state(false, "Expired " + end.format(DATE));
     long days = ChronoUnit.DAYS.between(now, end);
-    if (days >= EXPIRES_SOON_DAYS) return span("Until " + end.format(DATE)).withClass("state ok");
+    if (!expiresSoon(end)) return span("Until " + end.format(DATE)).withClass("state ok");
     return Page.state(true, days == 0 ? "Expires within a day" : "Expires in " + days + (days == 1 ? " day" : " days"));
   }
 
-  private static LocalDateTime endOf(X509Certificate c)
+  static LocalDateTime endOf(X509Certificate c)
   {
     return LocalDateTime.ofInstant(c.getNotAfter().toInstant(), ZoneId.systemDefault());
   }
 
-  private static String nameOf(X509Certificate c)
+  static String nameOf(X509Certificate c)
   {
     return CertificateFile.nameOf(c.getSubjectX500Principal());
   }
 
-  private static String issuer(X509Certificate c)
+  static String issuer(X509Certificate c)
   {
     return "Issued by " + CertificateFile.nameOf(c.getIssuerX500Principal());
   }

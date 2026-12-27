@@ -22,6 +22,7 @@ public class Nav
         item(Paths.SMARTCARD, "identification-card", "SmartCards",    currentPath),
         item(Paths.KEEPASS,   "vault",               "KeePass Users", currentPath),
         item(Paths.FIDO,           "key",                 "FIDO Keys",     currentPath),
+        item(Paths.AUTHORITY,      "seal-check",          "Certificate Authorities", currentPath),
         item(Paths.CERTIFICATE,    "certificate",         "Certificates",  currentPath)
       ),
       Page.groupTitle("Configuration"),

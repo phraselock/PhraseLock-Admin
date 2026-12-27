@@ -135,7 +135,7 @@ public class SmartCardCert
     PrivateKey      key  = readPrivateKey(keyPem);
     X509Certificate cert = (X509Certificate) java.security.cert.CertificateFactory.getInstance("X.509", "BC")
       .generateCertificate(new java.io.ByteArrayInputStream(certPem.getBytes(java.nio.charset.StandardCharsets.US_ASCII)));
-    X509Certificate ca   = CaKeyStore.load(caCertPath, caKeyPath).certificate();
+    X509Certificate ca   = CaKeyStore.readCertificate(caCertPath.toString());   // works without the key of the CA
 
     // Chain: card certificate, issuing CA and - when ca.chain is set - the CAs above it.
     // ca.chain may be the output of ca-create-intermediate.sh (ca-chain.pem: intermediate + root);

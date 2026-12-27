@@ -9,6 +9,7 @@ import plp.config.AppConfig;
 import plp.config.Paths;
 import plp.crypto.ClientCert;
 import plp.crypto.IClientCertIssuer;
+import plp.handler.AuthorityHandler;
 import plp.handler.CertificateHandler;
 import plp.handler.ConfigHandler;
 import plp.handler.FidoHandler;
@@ -97,6 +98,7 @@ public class Application
       new KeePassHandler().registerRoutes(config);
       new SmartCardHandler().registerRoutes(config);
       new FidoHandler().registerRoutes(config);
+      new AuthorityHandler().registerRoutes(config);
       new CertificateHandler().registerRoutes(config);
       new ConfigHandler().registerRoutes(config);
 
