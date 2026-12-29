@@ -2,7 +2,7 @@
 # plp-admin uninstaller
 #
 # Usage:
-#   curl -sSL https://raw.githubusercontent.com/phraselock/plp-admin/main/uninstall.sh -o uninstall.sh
+#   curl -sSL https://raw.githubusercontent.com/phraselock/PhraseLock-Admin/main/uninstall.sh -o uninstall.sh
 #   bash uninstall.sh
 #
 set -euo pipefail

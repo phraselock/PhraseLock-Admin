@@ -1,6 +1,7 @@
-# plp-admin
+# PhraseLock-Admin
 
 Combined API + admin UI service (replaces plp-backend and plp-custom). One process, port 7070.
+The service, the JAR and the files on the server are called `plp-admin`.
 
 - `/api/mqtt/v1/validate/*` – device API (client certificates)
 - `/admin/*` – admin UI (users, SmartCard, KeePass, FIDO, config)
@@ -47,7 +48,7 @@ You can run the installer again at any time, your previous answers are offered a
 ## Installation (Debian / Raspberry Pi OS)
 
 ```sh
-curl -sSL https://raw.githubusercontent.com/phraselock/plp-admin/main/install.sh | bash
+curl -sSL https://raw.githubusercontent.com/phraselock/PhraseLock-Admin/main/install.sh | bash
 ```
 
 Needs root (or sudo). The installer downloads the JAR of the latest GitHub release, asks for the settings with

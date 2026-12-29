@@ -4,7 +4,7 @@
 # plp-admin replaces plp-backend and plp-custom (one process, one port).
 #
 # Usage:
-#   curl -sSL https://raw.githubusercontent.com/phraselock/plp-admin/main/install.sh | bash
+#   curl -sSL https://raw.githubusercontent.com/phraselock/PhraseLock-Admin/main/install.sh | bash
 #
 # Called by the PhraseLock-Bridge installer (PLPServer), which pre-fills these defaults
 # through environment variables. The dialogs still appear, with those values filled in;
@@ -31,7 +31,7 @@ fi
 # keyboard input in the dialogs. Re-running from a file frees stdin up.
 if [[ "$NEED_SUDO" == true || ! -t 0 ]]; then
   TMP_SELF=$(mktemp)
-  curl -fsSL "https://raw.githubusercontent.com/phraselock/plp-admin/main/install.sh" -o "$TMP_SELF"
+  curl -fsSL "https://raw.githubusercontent.com/phraselock/PhraseLock-Admin/main/install.sh" -o "$TMP_SELF"
   chmod +x "$TMP_SELF"
   # < /dev/tty keeps this guard from re-triggering on every re-exec.
   if [[ "$NEED_SUDO" == true ]]; then
@@ -41,7 +41,7 @@ if [[ "$NEED_SUDO" == true || ! -t 0 ]]; then
   fi
 fi
 
-GITHUB_REPO="phraselock/plp-admin"
+GITHUB_REPO="phraselock/PhraseLock-Admin"
 SERVICE_NAME="plp-admin"
 INSTALL_DIR="/opt/phraselock/admin"
 SERVICE_USER="phraselock"
