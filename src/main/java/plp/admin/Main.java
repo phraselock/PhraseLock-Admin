@@ -2,6 +2,7 @@ package plp.admin;
 
 import com.ipoxo.plcore.lib.Log;
 import plp.config.AppConfig;
+import plp.config.AppVersion;
 import plp.handler.MqttService;
 import plp.lib.DBFactory;
 import plp.processor.BESKeePass;
@@ -23,6 +24,8 @@ public class Main
 {
   public static void main(String[] args) throws Exception
   {
+    Log.i("[Start] " + AppVersion.NAME_AND_VERSION);
+
     try
     {
       DBFactory.init(AppConfig.dbType(), AppConfig.dbFile());

@@ -5,6 +5,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import plp.config.AppVersion;
 import plp.config.ConfigKeys;
 import plp.config.Paths;
 import plp.support.FidoKey;
@@ -59,6 +60,15 @@ class StartTest
     assertFalse(plp.tryStart(setting));
     assertContains(plp.log(), message);
     assertFalse(Files.exists(plp.file("phraselock.db")));
+  }
+
+  @Test
+  void versionIsOnlyShownAfterTheLogin() throws Exception
+  {
+    plp.start();
+    assertTrue(AppVersion.NAME_AND_VERSION.matches("plp-admin \\d+\\.\\d+\\.\\d+"), AppVersion.NAME_AND_VERSION);
+    assertContains(plp.page(Paths.CONFIG), AppVersion.NAME_AND_VERSION);
+    assertContainsNot(plp.browser().get(Paths.LOGIN).body(), AppVersion.NAME_AND_VERSION);
   }
 
   @Test

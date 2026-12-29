@@ -60,6 +60,13 @@ dependencies {
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 
+// plp-admin shows its version, see AppVersion
+processResources {
+    def values = [version: project.version.toString()]
+    inputs.properties(values)
+    filesMatching('version.properties') { expand(values) }
+}
+
 shadowJar {
     archiveBaseName.set('plp-admin')
     archiveVersion.set('1.0.9')

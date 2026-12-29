@@ -1,6 +1,7 @@
 package plp.ui;
 
 import j2html.tags.DomContent;
+import plp.config.AppVersion;
 import plp.config.Paths;
 import plp.handler.LoginHandler;
 import plp.lib.UserStore;
@@ -77,6 +78,12 @@ public class Nav
   public static DomContent footer()
   {
     return j2html.TagCreator.footer(copyright());
+  }
+
+  /** Only for pages after the login: nobody else gets to know the version. */
+  static DomContent footerWithVersion()
+  {
+    return j2html.TagCreator.footer(text(copyright()), br(), text(AppVersion.NAME_AND_VERSION));
   }
 
   static String copyright()

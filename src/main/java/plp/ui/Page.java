@@ -41,7 +41,7 @@ public class Page
             h1(title),
             p(explain).withClass("explain"),
             each(content),
-            Nav.footer()
+            Nav.footerWithVersion()
           )
         ),
         script().withSrc(Paths.JS + "/" + SCRIPT),
