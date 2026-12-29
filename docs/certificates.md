@@ -97,7 +97,7 @@ time as `ca.*.pkcs8.key`. Nothing reads this copy. `mqtt_8883.pkcs8.key` is some
 2. plp-admin asks plp-core whether the pairing data of the device is valid (`pl.core.jwt`). If not, there is no certificate.
 3. plp-admin signs with the MQTT intermediate. Windows, Linux and Android send a public key and get the certificate, their private key never leaves the
    device. iOS and Mac can do the same; without a public key plp-admin creates the key pair and sends it as PKCS#12 with a random password; it does not keep a copy.
-4. plp-admin writes device ID and system (table `devices`) and the certificate with serial number and end date (table `device_certs`) to its database,
+4. plp-admin writes device ID, system and, for PC, Mac and Linux, the licence number from plp-core (table `devices`) and the certificate with serial number and end date (table `device_certs`) to its database,
    without any key. A device that registers again keeps its entry.
    **With the same public key it gets the same certificate again**, as long as it is valid for at least one more year and the CA still has the same key. Otherwise, and
    always with PKCS#12, it gets one more certificate. **Issue new certificate** on the page **Devices** has the next request answered with a new one.
@@ -277,6 +277,9 @@ new certificate, but the list stays as it was until the key is entered. The list
 - the certificates issued to a device, and which one it gets at its next request: the existing one or a new one. **Issue new certificate** changes that; the
   previous certificates stay valid. The key of the device stays the same, so if it may have been stolen, block the device. Certificates issued by plp-admin 1.0.6 and earlier are not in the list. The end date is the one of
   the CA if the CA ends first.
+- **Delete** removes a single certificate that is not used any more from the list. This does not revoke it: the broker still accepts it until it expires.
+  A device that still uses it keeps working and gets another certificate with its next request. The newest certificate of a device cannot be deleted,
+  it is probably the one in use, and none of a blocked device: they have to stay in the revocation list.
 
 The last 90 days before the end are marked, the commands that renew the intermediates of the areas 2 and 3 and the certificate of plp-admin are always shown.
 Not shown: the server certificate (area 1) and the proxy (area 4).
@@ -353,7 +356,7 @@ status 200, `valid` tells the difference.
 | `asXML` | `1`: the answer is `<root><valid>1</valid>…</root>` instead of JSON |
 
 **First the pairing is checked:** `POST <pl.core.url>/api/plp/v1/validate/licverify/` with `{"devId":"…","qrc":"…"}` and the header
-`Authorization: Bearer <pl.core.jwt>`. Only the answer `"valid":"1"` counts. Never leave this out: it is what protects the requests that
+`Authorization: Bearer <pl.core.jwt>`. Only the answer `"valid":"1"` counts; `orf` in it is the licence number, it may be missing. Never leave this out: it is what protects the requests that
 come without a client certificate.
 
 | Answer to | Fields |

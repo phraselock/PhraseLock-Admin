@@ -48,6 +48,15 @@ public class DeviceHandler
       Log.i("[DeviceHandler] New certificate with the next request: id=" + id + (ok ? "" : " NOT changed"));
       UserHandler.redirect(ctx, PAGE, id, ok ? null : ErrorCode.FAILED);
     });
+
+    config.routes.post(Paths.DEVICE_CERT_DELETE, ctx ->
+    {
+      int     id     = UserHandler.intParam(ctx.formParam("id"));
+      String  serial = ctx.formParam("serial") != null ? ctx.formParam("serial") : "";
+      boolean ok     = DeviceCertStore.getInstance().delete(id, serial);
+      Log.i("[DeviceHandler] Certificate " + (ok ? "deleted: " + serial : "NOT deleted") + ", device id=" + id);
+      UserHandler.redirect(ctx, PAGE, id, ok ? null : ErrorCode.FAILED);
+    });
   }
 
   private static void setBlocked(Context ctx, boolean blocked)

@@ -1,4 +1,4 @@
--- Tables of plp-admin for SQLite (DBSqlite), version 11.
+-- Tables of plp-admin for SQLite (DBSqlite), version 12.
 -- A new database is created from this file. If something changes here, raise CURRENT_DB_VERSION in DBSqlite and add the
 -- step from the previous version to DBSqlite.migrate(), so that existing databases get the same change.
 -- Statements are separated by a line that contains only a semicolon.
@@ -62,14 +62,16 @@ CREATE TABLE key_encryption (
 ;
 -- The phones and PCs that have a certificate. dev_id: sent by the device. name: given by the administrator, or empty.
 -- os: win, linux, apple, ios, android. blocked_at: since when the device is blocked, empty if it is not.
+-- licence_number: licence of a PC (win, linux, apple), sent by plp-core; empty for phones and until the next request of the PC.
 CREATE TABLE devices (
-  id         INTEGER PRIMARY KEY AUTOINCREMENT,
-  dev_id     TEXT NOT NULL UNIQUE,
-  name       TEXT,
-  os         TEXT NOT NULL,
-  created_at TEXT NOT NULL,
-  updated_at TEXT NOT NULL,
-  blocked_at TEXT
+  id             INTEGER PRIMARY KEY AUTOINCREMENT,
+  dev_id         TEXT NOT NULL UNIQUE,
+  name           TEXT,
+  os             TEXT NOT NULL,
+  created_at     TEXT NOT NULL,
+  updated_at     TEXT NOT NULL,
+  blocked_at     TEXT,
+  licence_number TEXT
 )
 ;
 -- Certificates of the devices for the MQTT broker, without private keys. cert_pem: the certificate, it is delivered again at the

@@ -4,6 +4,7 @@ import j2html.tags.DomContent;
 import plp.config.Paths;
 import plp.crypto.CertificateFile;
 import plp.lib.DeviceCertStore;
+import plp.lib.DeviceStore;
 
 import java.security.cert.X509Certificate;
 import java.time.LocalDateTime;
@@ -64,13 +65,19 @@ public class CertificatePage
     );
   }
 
-  /** For the page of a device. */
-  static DomContent deviceRow(DeviceCertStore.Cert c, boolean blocked)
+  /** For the page of a device. Not to be deleted: the newest one, and those of a blocked device, see DB.deleteDeviceCert(). */
+  static DomContent deviceRow(DeviceCertStore.Cert c, DeviceStore.Device device, boolean newest)
   {
     String title  = ISSUED_AT.of(LocalDateTime.parse(c.issuedAt(), DATABASE).format(ISSUED));
     String serial = SERIAL.of(c.serialHex().substring(0, Math.min(SERIAL_SHOWN, c.serialHex().length())));
-    return blocked ? div().withClass("row off").with(Page.rowStart("prohibit", title, span(serial))).with(Page.state(false, DEVICE_BLOCKED.of()))
-      : row("certificate", title, serial, LocalDateTime.parse(c.notAfter(), DATABASE));
+    if (device.isBlocked()) return div().withClass("row off").with(Page.rowStart("prohibit", title, span(serial))).with(Page.state(false, DEVICE_BLOCKED.of()));
+    LocalDateTime end = LocalDateTime.parse(c.notAfter(), DATABASE);
+    if (newest) return row("certificate", title, serial, end);
+    return div().withClass("row certificate").with(Page.rowStart("certificate", title, span(serial))).with(validity(end))
+      .with(span().withClass("actions").with(form().withMethod("post").withAction(Paths.DEVICE_CERT_DELETE).with(
+        Page.hidden("id", String.valueOf(device.id())),
+        Page.hidden("serial", c.serialHex()),
+        button(DELETE.of()).withType("submit").withClass("button small danger").attr("data-confirm", DEVICE_CERT_DELETE_QUESTION.of(title, serial)))));
   }
 
   static DomContent errorRow(CertificateFile file)

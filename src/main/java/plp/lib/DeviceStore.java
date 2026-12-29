@@ -9,9 +9,11 @@ public class DeviceStore
 {
   /**
    * devId: sent by the device, unique. name: given by the administrator, can be empty. os: see DeviceOs.
-   * blockedAt: null if it is not blocked. certs: number of its certificates.
+   * blockedAt: null if it is not blocked. licenceNumber: from plp-core, empty for phones and if it is not known yet.
+   * certs: number of its certificates.
    */
-  public record Device(int id, String devId, String name, String os, String createdAt, String updatedAt, String blockedAt, int certs)
+  public record Device(int id, String devId, String name, String os, String createdAt, String updatedAt, String blockedAt,
+                       String licenceNumber, int certs)
   {
     public boolean isBlocked()
     {
@@ -29,7 +31,7 @@ public class DeviceStore
 
   private DeviceStore() {}
 
-  /** The first devices whose name, device ID or one of the serial numbers matches; those with a name first. */
+  /** The first devices whose name, device ID, licence number or one of the serial numbers matches; those with a name first. */
   public Found<Device> search(String search)
   {
     try { return db().searchDevices(search, Found.LIST_LIMIT); }
@@ -48,6 +50,13 @@ public class DeviceStore
   {
     try { return db().renameDevice(id, name); }
     catch (SQLException e) { Log.e("[DeviceStore] rename: " + e.getMessage()); return false; }
+  }
+
+  /** The licence of a PC, after a certificate was delivered. */
+  public void setLicenceNumber(String devId, String licenceNumber)
+  {
+    try { db().setDeviceLicenceNumber(devId, licenceNumber); }
+    catch (SQLException e) { Log.e("[DeviceStore] setLicenceNumber: " + e.getMessage()); }
   }
 
   /** Returns false if there is no such device or it already is in this state. */

@@ -59,6 +59,13 @@ public class DeviceCertStore
     catch (SQLException e) { Log.e("[DeviceCertStore] renew: " + e.getMessage()); return false; }
   }
 
+  /** Only from the list, the broker still accepts the certificate. Returns false if it does not exist, is the newest one or the device is blocked. */
+  public boolean delete(int deviceId, String serialHex)
+  {
+    try { return db().deleteDeviceCert(deviceId, serialHex); }
+    catch (SQLException e) { Log.e("[DeviceCertStore] delete: " + e.getMessage()); return false; }
+  }
+
   /** All certificates of a device, the newest first. */
   public List<Cert> ofDevice(int deviceId)
   {

@@ -121,7 +121,7 @@ class StartTest
   // ── Migration ─────────────────────────────────────────────────────────────
 
   @ParameterizedTest
-  @ValueSource(ints = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10})
+  @ValueSource(ints = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11})
   void migratedDatabaseIsLikeANewOne(int version) throws Exception
   {
     for (String sql : schema(version).split("(?m)^;\\s*$")) plp.update(sql);
@@ -132,7 +132,7 @@ class StartTest
     plp.update("PRAGMA user_version = " + version);
     plp.start();
 
-    assertContains(plp.log(), "Migration from version " + version + " to " + (version + 1), "Migration from version 10 to 11");
+    assertContains(plp.log(), "Migration from version " + version + " to " + (version + 1), "Migration from version 11 to 12");
     assertEquals(List.of(List.of("Anna", "anna@example.com", "0")), plp.sql("SELECT name, email, admin FROM users"));
     try (PlpAdmin fresh = PlpAdmin.started())
     {

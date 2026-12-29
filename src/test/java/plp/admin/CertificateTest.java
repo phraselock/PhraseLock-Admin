@@ -14,6 +14,7 @@ import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import plp.api.PLPRequest;
 import plp.config.ConfigKeys;
 import plp.config.Paths;
@@ -171,6 +172,38 @@ class CertificateTest
     assertContains(plp.admin().post(Paths.DEVICE_SAVE, "id", "99", "name", "x").location(), ErrorCode.FAILED.code);
   }
 
+  /** Also if the existing certificate is delivered again. An older plp-core sends no number: the known one stays. */
+  @ParameterizedTest
+  @ValueSource(strings = {"win", "linux", "apple"})
+  void licenceNumberOfAPcIsShown(String os) throws Exception
+  {
+    KeyPair keys = TestCa.ecKeys();
+    certificate(request("clientcert", os, "pc-1", PlpCore.OLD_CORE_QRC, keys, "0"));
+    String id = deviceId("pc-1");
+    assertContains(plp.page(Paths.DEVICE, Paths.PARAM_SELECT, id), "Licence No.", "Set with the next request of the device");
+    assertContainsNot(list(plp.page(Paths.DEVICE), "device-list"), "Licence No.");
+
+    for (String qrc : List.of("first", "<second>", PlpCore.OLD_CORE_QRC)) certificate(request("clientcert", os, "pc-1", qrc, keys, "0"));
+    assertEquals(1, plp.count("device_certs"));
+    assertEquals(PlpCore.LICENCE + "<second>", plp.value("SELECT licence_number FROM devices"));
+    assertContains(plp.page(Paths.DEVICE, Paths.PARAM_SELECT, id), "value=\"" + PlpCore.LICENCE + "&lt;second&gt;\"");
+    assertContains(list(plp.page(Paths.DEVICE), "device-list"), "<span>Licence No. " + PlpCore.LICENCE + "&lt;second&gt;</span>");
+    assertEquals(1, rows(plp.page(Paths.DEVICE, Paths.PARAM_SEARCH, PlpCore.LICENCE), "device-list"));
+
+    // a new certificate and one without a public key (Mac)
+    certificate(request("clientcert", os, "pc-1", "third", os.equals("apple") ? null : TestCa.ecKeys(), "0"));
+    assertEquals(PlpCore.LICENCE + "third", plp.value("SELECT licence_number FROM devices"));
+  }
+
+  @ParameterizedTest
+  @CsvSource({"clientcertios,ios", "clientcertand,android"})
+  void phoneHasNoLicenceNumber(String type, String os) throws Exception
+  {
+    certificate(request(type, os, "dev-1", "qrc"));
+    assertEquals("0", plp.value("SELECT COUNT(licence_number) FROM devices"));
+    assertContainsNot(plp.page(Paths.DEVICE, Paths.PARAM_SELECT, deviceId("dev-1")), "Licence No.");
+  }
+
   // ── Delivering a certificate again ────────────────────────────────────────
 
   /** Serial number of the certificate for this key. */
@@ -224,6 +257,41 @@ class CertificateTest
     assertNotEquals(first, second);
     assertEquals(second, serial("clientcertand", "android", keys, "0"));
     assertEquals(2, plp.count("device_certs"));
+  }
+
+  /** Only from the list and not the newest one; the device gets another one with its next request. */
+  @Test
+  void singleCertificateIsDeleted() throws Exception
+  {
+    KeyPair    keys  = TestCa.ecKeys();
+    BigInteger first = serial("clientcertand", "android", keys, "0");
+    serial("clientcertand", "android", TestCa.ecKeys(), "0");
+    String id     = deviceId("dev-1");
+    String serial = plp.value("SELECT serial_hex FROM device_certs ORDER BY rowid");
+    assertEquals(first, new BigInteger(serial, 16));
+    assertContains(list(plp.page(Paths.DEVICE, Paths.PARAM_SELECT, id), "certificate-list"), Paths.DEVICE_CERT_DELETE, "value=\"" + serial + "\"",
+      "The broker still accepts it");
+
+    // of another device, unknown or of a blocked device: nothing is deleted
+    certificate(request("clientcertand", "android", "dev-2", "qrc"));
+    assertContains(plp.admin().post(Paths.DEVICE_CERT_DELETE, "id", deviceId("dev-2"), "serial", serial).location(), ErrorCode.FAILED.code);
+    assertContains(plp.admin().post(Paths.DEVICE_CERT_DELETE, "id", id).location(), ErrorCode.FAILED.code);
+    plp.admin().post(Paths.DEVICE_BLOCK, "id", id);
+    assertContainsNot(plp.page(Paths.DEVICE, Paths.PARAM_SELECT, id), Paths.DEVICE_CERT_DELETE);
+    assertContains(plp.admin().post(Paths.DEVICE_CERT_DELETE, "id", id, "serial", serial).location(), ErrorCode.FAILED.code);
+    assertEquals(3, plp.count("device_certs"));
+    plp.admin().post(Paths.DEVICE_UNBLOCK, "id", id);
+
+    assertEquals(Paths.select(Paths.DEVICE, Integer.parseInt(id)), plp.admin().post(Paths.DEVICE_CERT_DELETE, "id", id, "serial", serial).location());
+    assertEquals(2, plp.count("device_certs"));
+    assertNotEquals(first, serial("clientcertand", "android", keys, "0"));
+
+    // the newest one stays, also if all were issued in the same second
+    for (List<String> c : plp.sql("SELECT serial_hex FROM device_certs WHERE device_id = " + id + " ORDER BY rowid DESC"))
+      plp.admin().post(Paths.DEVICE_CERT_DELETE, "id", id, "serial", c.get(0));
+    assertContains(list(plp.page(Paths.DEVICE), "device-list"), "dev-1", "Android · 1 certificate<");
+    assertEquals(serial("clientcertand", "android", keys, "0"), new BigInteger(plp.value("SELECT serial_hex FROM device_certs WHERE device_id = " + id), 16));
+    assertContainsNot(plp.page(Paths.DEVICE, Paths.PARAM_SELECT, id), Paths.DEVICE_CERT_DELETE);
   }
 
   /** A renewed CA has the same key and name: nothing changes for the devices. With another key they need a new certificate. */

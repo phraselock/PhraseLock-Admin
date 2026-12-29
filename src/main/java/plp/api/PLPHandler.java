@@ -29,6 +29,9 @@ public class PLPHandler
 {
   private static final String EKU_OID_PREFIX = "1.3.6.1.4.1.59269.100.1.";
 
+  /** Field in the answer of plp-core; not in the answers of older versions. */
+  private static final String CORE_LICENCE_NUMBER = "orf";
+
   private final IClientCertIssuer certIssuer;
 
   public PLPHandler(IClientCertIssuer certIssuer)
@@ -92,13 +95,15 @@ public class PLPHandler
         : "test-test not Client Cert");
   }
 
-  private boolean verifyPairingData(String devID, String qrc)
+  /** Asks plp-core. Returns the licence number of the pairing data, empty if plp-core does not send it; null if the pairing is not valid. */
+  private String verifyPairingData(String devID, String qrc)
   {
     if (DeviceStore.getInstance().isBlocked(devID))
     {
       Log.i("verifyPairingData: the device is blocked");
-      return false;
+      return null;
     }
+
 
     try {
       String coreHost = AppConfig.plCoreUrl();
@@ -123,7 +128,7 @@ public class PLPHandler
           JSONObject jsonObj = new JSONObject(r.body());
           String valid = jsonObj.optString("valid", "0");
           if (Integer.valueOf(valid) == 1) {
-            return true;
+            return jsonObj.optString(CORE_LICENCE_NUMBER, "").trim();
           }
         }
       }else{
@@ -132,7 +137,7 @@ public class PLPHandler
     } catch (Exception e) {
       Log.e("Exception in verifyPairingData: "+ e.getMessage());
     }
-    return false;
+    return null;
   }
 
   private PLPResponse smartCard(Context ctx, PLPRequest req) throws Exception
@@ -145,7 +150,7 @@ public class PLPHandler
     }
 
     String ccrt = "0";
-    if (!verifyPairingData(req.get(PLPRequest.DEV_ID), req.get(PLPRequest.QRC)))
+    if (verifyPairingData(req.get(PLPRequest.DEV_ID), req.get(PLPRequest.QRC)) == null)
     {
       Log.d("smartCard: pairing invalid");
       return PLPResponse.invalid(ccrt);
@@ -202,7 +207,8 @@ public class PLPHandler
     }
 
     String ccrt = "0";
-    if (!verifyPairingData(req.get(PLPRequest.DEV_ID), req.get(PLPRequest.QRC)))
+    String licenceNumber = verifyPairingData(req.get(PLPRequest.DEV_ID), req.get(PLPRequest.QRC));
+    if (licenceNumber == null)
     {
       Log.d("clientCert: error exit 2");
       return PLPResponse.invalid(ccrt);
@@ -211,7 +217,7 @@ public class PLPHandler
     String os = req.get(PLPRequest.OS);
     if (sendsPublicKey(os) || (os.equals("apple") && req.has(PLPRequest.PUBPEMB64)))
     {
-      return certForPublicKey(req, IClientCertIssuer.EKU_OID_D, ccrt);
+      return certForPublicKey(req, IClientCertIssuer.EKU_OID_D, ccrt, licenceNumber);
     }
     else if (os.equals("apple"))
     {
@@ -219,7 +225,7 @@ public class PLPHandler
       IClientCertIssuer.Pkcs12Result p12 = certIssuer.issuePkcs12(pwd, req.get(PLPRequest.PORT), req.get(PLPRequest.DEFAULT_MODE));
       if (p12 != null && !p12.pkcs12Hex().isEmpty())
       {
-        addToList(req, p12.serialNr(), p12.notAfter(), null);
+        addToList(req, p12.serialNr(), p12.notAfter(), null, licenceNumber);
         return new PLPResponse()
           .set("crt", p12.pkcs12Hex())
           .set("pwd", pwd)
@@ -241,7 +247,8 @@ public class PLPHandler
     }
 
     String ccrt = "0";
-    if (!verifyPairingData(req.get(PLPRequest.DEV_ID), req.get(PLPRequest.QRC)))
+    String licenceNumber = verifyPairingData(req.get(PLPRequest.DEV_ID), req.get(PLPRequest.QRC));
+    if (licenceNumber == null)
     {
       return PLPResponse.invalid(ccrt);
     }
@@ -251,13 +258,13 @@ public class PLPHandler
       String oidExt = req.has(PLPRequest.OID_EXT) ? req.get(PLPRequest.OID_EXT) : "0";
       String ekuOid = EKU_OID_PREFIX + oidExt;
 
-      if (req.has(PLPRequest.PUBPEMB64)) return certForPublicKey(req, ekuOid, ccrt);
+      if (req.has(PLPRequest.PUBPEMB64)) return certForPublicKey(req, ekuOid, ccrt, licenceNumber);
 
       String pwd = newPassword();
       IClientCertIssuer.Pkcs12Result p12 = certIssuer.issuePkcs12WithEku(pwd, req.get(PLPRequest.PORT), req.get(PLPRequest.DEFAULT_MODE), ekuOid);
       if (p12 != null && !p12.pkcs12Hex().isEmpty())
       {
-        addToList(req, p12.serialNr(), p12.notAfter(), null);
+        addToList(req, p12.serialNr(), p12.notAfter(), null, licenceNumber);
         return new PLPResponse()
           .set("crt", p12.pkcs12Hex())
           .set("pwd", pwd)
@@ -278,7 +285,8 @@ public class PLPHandler
     }
 
     String ccrt = "0";
-    if (!verifyPairingData(req.get(PLPRequest.DEV_ID), req.get(PLPRequest.QRC)))
+    String licenceNumber = verifyPairingData(req.get(PLPRequest.DEV_ID), req.get(PLPRequest.QRC));
+    if (licenceNumber == null)
     {
       return PLPResponse.invalid(ccrt);
     }
@@ -286,7 +294,7 @@ public class PLPHandler
     String os = req.get(PLPRequest.OS);
     if (sendsPublicKey(os) || (os.equals("apple") && req.has(PLPRequest.PUBPEMB64)))
     {
-      return certForPublicKey(req, IClientCertIssuer.EKU_OID_D, ccrt);
+      return certForPublicKey(req, IClientCertIssuer.EKU_OID_D, ccrt, licenceNumber);
     }
     else if (os.equals("apple"))
     {
@@ -294,7 +302,7 @@ public class PLPHandler
       IClientCertIssuer.Pkcs12Result p12 = certIssuer.issuePkcs12(pwd, req.get(PLPRequest.PORT), req.get(PLPRequest.DEFAULT_MODE));
       if (p12 != null && !p12.pkcs12Hex().isEmpty())
       {
-        addToList(req, p12.serialNr(), p12.notAfter(), null);
+        addToList(req, p12.serialNr(), p12.notAfter(), null, licenceNumber);
         return new PLPResponse()
           .set("crt", p12.pkcs12Hex())
           .set("pwd", pwd)
@@ -314,7 +322,7 @@ public class PLPHandler
   }
 
   /** The certificate the device already has for this key, or a new one if there is none or it ends soon. */
-  private PLPResponse certForPublicKey(PLPRequest req, String ekuOid, String ccrt) throws Exception
+  private PLPResponse certForPublicKey(PLPRequest req, String ekuOid, String ccrt, String licenceNumber) throws Exception
   {
     byte[] publicKeyPem = Base64.getDecoder().decode(req.get(PLPRequest.PUBPEMB64));
     IClientCertIssuer.CertResult cert = storedCert(req, publicKeyPem, ekuOid);
@@ -322,12 +330,13 @@ public class PLPHandler
     {
       Log.i("[validate] Certificate delivered again: " + cert.serialNr());
       DeviceCertStore.getInstance().update(cert.serialNr(), req.get(PLPRequest.OS), cert.notAfter());
+      setLicenceNumber(req, licenceNumber);
     }
     else
     {
       cert = certIssuer.issueFromPublicKey(publicKeyPem, req.get(PLPRequest.PORT), req.get(PLPRequest.DEFAULT_MODE), ekuOid);
       if (cert == null || cert.certB64().isEmpty()) return PLPResponse.invalid();
-      addToList(req, cert.serialNr(), cert.notAfter(), new String(Base64.getDecoder().decode(cert.certB64()), StandardCharsets.US_ASCII));
+      addToList(req, cert.serialNr(), cert.notAfter(), new String(Base64.getDecoder().decode(cert.certB64()), StandardCharsets.US_ASCII), licenceNumber);
     }
     return new PLPResponse()
       .set("serialnr", cert.serialNr())
@@ -348,9 +357,18 @@ public class PLPHandler
   }
 
   /** For the page Devices. certPem: see DeviceCertStore.add(). */
-  private static void addToList(PLPRequest req, String serialNr, Date notAfter, String certPem)
+  private static void addToList(PLPRequest req, String serialNr, Date notAfter, String certPem, String licenceNumber)
   {
     DeviceCertStore.getInstance().add(serialNr, req.get(PLPRequest.DEV_ID), req.get(PLPRequest.OS), req.get(PLPRequest.PORT), notAfter, certPem);
+    setLicenceNumber(req, licenceNumber);
+  }
+
+  /** Only for PC, Mac and Linux: a phone sends the pairing data of the PC, so the number would be that of the PC. */
+  private static void setLicenceNumber(PLPRequest req, String licenceNumber)
+  {
+    DeviceOs os = DeviceOs.of(req.get(PLPRequest.OS));
+    if (os == null || os.phone || licenceNumber.isEmpty()) return;
+    DeviceStore.getInstance().setLicenceNumber(req.get(PLPRequest.DEV_ID), licenceNumber);
   }
 
   private static String newPassword()

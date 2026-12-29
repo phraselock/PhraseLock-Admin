@@ -26,7 +26,7 @@ public final class DBSqlite implements DB
   private static final int    BUSY_TIMEOUT_MS    = 5000;
   private static final String DB_NAME            = "phraselock.db";
   private static final String SCHEMA             = "/db/phraselock.sql";
-  private static final int    CURRENT_DB_VERSION = 11;
+  private static final int    CURRENT_DB_VERSION = 12;
 
   static final DateTimeFormatter FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
@@ -135,6 +135,7 @@ public final class DBSqlite implements DB
         case 8 -> createDevices(conn);
         case 9 -> update(conn, "ALTER TABLE devices ADD COLUMN blocked_at TEXT");
         case 10 -> update(conn, "ALTER TABLE device_certs ADD COLUMN cert_pem TEXT");
+        case 11 -> update(conn, "ALTER TABLE devices ADD COLUMN licence_number TEXT");
         default -> throw new SQLException("no migration from version " + v);
       }
     }
@@ -657,22 +658,23 @@ public final class DBSqlite implements DB
 
   // ── Certificates of the phones and PCs for the MQTT broker ────────────────
 
-  private static final String DEVICE = "SELECT id, dev_id, name, os, created_at, updated_at, blocked_at, " +
+  private static final String DEVICE = "SELECT id, dev_id, name, os, created_at, updated_at, blocked_at, licence_number, " +
     "(SELECT COUNT(*) FROM device_certs WHERE device_id = devices.id) AS certs, COUNT(*) OVER () AS total FROM devices ";
 
   private static DeviceStore.Device device(ResultSet rs) throws SQLException
   {
     return new DeviceStore.Device(rs.getInt("id"), rs.getString("dev_id"), nullToEmpty(rs.getString("name")), rs.getString("os"),
-                                  rs.getString("created_at"), rs.getString("updated_at"), rs.getString("blocked_at"), rs.getInt("certs"));
+                                  rs.getString("created_at"), rs.getString("updated_at"), rs.getString("blocked_at"), nullToEmpty(rs.getString("licence_number")),
+                                  rs.getInt("certs"));
   }
 
   @Override
   public Found<DeviceStore.Device> searchDevices(String search, int limit) throws SQLException
   {
     return search(DBSqlite::device, DEVICE +
-      "WHERE CONTAINS_TEXT(dev_id, ?) OR CONTAINS_TEXT(IFNULL(name, ''), ?) " +
+      "WHERE CONTAINS_TEXT(dev_id, ?) OR CONTAINS_TEXT(IFNULL(name, ''), ?) OR CONTAINS_TEXT(IFNULL(licence_number, ''), ?) " +
       "OR id IN (SELECT device_id FROM device_certs WHERE CONTAINS_TEXT(serial_hex, ?)) " +
-      "ORDER BY name IS NULL, name COLLATE NOCASE, id DESC LIMIT ?", search, search, search, limit);
+      "ORDER BY name IS NULL, name COLLATE NOCASE, id DESC LIMIT ?", search, search, search, search, limit);
   }
 
   @Override
@@ -685,6 +687,12 @@ public final class DBSqlite implements DB
   public boolean renameDevice(int id, String name) throws SQLException
   {
     return update("UPDATE devices SET name = ?, updated_at = ? WHERE id = ?", emptyToNull(name), now(), id);
+  }
+
+  @Override
+  public void setDeviceLicenceNumber(String devId, String licenceNumber) throws SQLException
+  {
+    update("UPDATE devices SET licence_number = ? WHERE dev_id = ?", licenceNumber, devId);
   }
 
   @Override
@@ -746,6 +754,13 @@ public final class DBSqlite implements DB
   public boolean renewDeviceCerts(int deviceId) throws SQLException
   {
     return update("UPDATE device_certs SET cert_pem = NULL WHERE device_id = ? AND cert_pem IS NOT NULL", deviceId);
+  }
+
+  @Override
+  public boolean deleteDeviceCert(int deviceId, String serialHex) throws SQLException
+  {
+    return update("DELETE FROM device_certs WHERE device_id = ? AND serial_hex = ? AND device_id IN (SELECT id FROM devices WHERE blocked_at IS NULL) " +
+      "AND serial_hex <> (SELECT serial_hex FROM device_certs WHERE device_id = ? ORDER BY issued_at DESC, rowid DESC LIMIT 1)", deviceId, serialHex, deviceId);
   }
 
   @Override

@@ -95,10 +95,13 @@ public interface DB
 
   // ── Phones and PCs with their certificates for the MQTT broker (DeviceStore, DeviceCertStore) ──
 
-  /** Those with a name first, then the newest first; the search covers name, device ID and serial numbers. */
+  /** Those with a name first, then the newest first; the search covers name, device ID, licence number and serial numbers. */
   Found<DeviceStore.Device> searchDevices(String search, int limit) throws SQLException;
   DeviceStore.Device findDevice(int id) throws SQLException;
   boolean renameDevice(int id, String name) throws SQLException;
+
+  /** From the answer of plp-core at each request of a PC. */
+  void setDeviceLicenceNumber(String devId, String licenceNumber) throws SQLException;
 
   /** False if there is no such device or nothing changes. */
   boolean setDeviceBlocked(int id, boolean blocked) throws SQLException;
@@ -120,6 +123,12 @@ public interface DB
 
   /** False if the device has no certificate that would be delivered again. */
   boolean renewDeviceCerts(int deviceId) throws SQLException;
+
+  /**
+   * Not the newest one, the device probably uses it, and none of a blocked device: they have to stay in the revocation list.
+   * False if nothing was deleted.
+   */
+  boolean deleteDeviceCert(int deviceId, String serialHex) throws SQLException;
 
   /** The newest first. */
   List<DeviceCertStore.Cert> deviceCerts(int deviceId) throws SQLException;

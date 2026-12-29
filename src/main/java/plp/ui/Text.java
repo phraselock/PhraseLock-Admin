@@ -288,6 +288,8 @@ public enum Text
   DEVICE_EDIT,
   DEVICE_NAME_EXAMPLE,
   DEVICE_ID,
+  DEVICE_LICENCE,
+  DEVICE_LICENCE_UNKNOWN,
   DEVICE_REGISTERED,
   DEVICE_CERT,
   DEVICE_CERTS,
@@ -305,6 +307,7 @@ public enum Text
   DEVICE_CERT_AGAIN,
   DEVICE_CERT_NEW,
   DEVICE_RENEW,
+  DEVICE_CERT_DELETE_QUESTION,
 
   // ── Certificate Authorities ────────────────────────────────────────────────
 

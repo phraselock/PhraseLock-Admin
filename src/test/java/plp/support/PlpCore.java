@@ -2,6 +2,7 @@ package plp.support;
 
 import com.sun.net.httpserver.HttpServer;
 import io.jsonwebtoken.Jwts;
+import org.json.JSONObject;
 import plp.config.ConfigKeys;
 import plp.config.Paths;
 
@@ -16,6 +17,10 @@ public final class PlpCore implements AutoCloseable
 {
   public static final String INVALID_QRC = "invalid";
 
+  /** The licence number in the answer is this text and the code of the request; there is none for the code OLD_CORE_QRC. */
+  public static final String LICENCE      = "4711-";
+  public static final String OLD_CORE_QRC = "old-core";
+
   private final HttpServer server;
   private final KeyPair    keys = TestCa.ecKeys();
 
@@ -25,7 +30,10 @@ public final class PlpCore implements AutoCloseable
     server.createContext(Paths.CORE_LICENSE, exchange ->
     {
       String request = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
-      byte[] answer  = (request.contains(INVALID_QRC) ? "{\"valid\":\"0\"}" : "{\"valid\":\"1\"}").getBytes(StandardCharsets.UTF_8);
+      String qrc     = new JSONObject(request).getString("qrc");
+      JSONObject json = new JSONObject().put("valid", qrc.equals(INVALID_QRC) ? "0" : "1");
+      if (!qrc.equals(OLD_CORE_QRC)) json.put("orf", LICENCE + qrc);
+      byte[] answer  = json.toString().getBytes(StandardCharsets.UTF_8);
       exchange.sendResponseHeaders(200, answer.length);
       exchange.getResponseBody().write(answer);
       exchange.close();

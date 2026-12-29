@@ -6,6 +6,7 @@ import plp.config.Paths;
 import plp.lib.Found;
 import plp.lib.UserStore;
 
+import java.util.Arrays;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Function;
@@ -64,11 +65,11 @@ public class Page
     };
   }
 
-  /** Row that opens a page. */
-  public static ContainerTag<?> linkRow(String href, String icon, String title, String detail)
+  /** Row that opens a page. details: the lines below the title, empty ones are left out. */
+  public static ContainerTag<?> linkRow(String href, String icon, String title, String... details)
   {
     return a().withHref(href).withClass("row")
-      .with(rowStart(icon, title, span(detail)))
+      .with(rowStart(icon, title, Arrays.stream(details).filter(d -> !d.isEmpty()).map(d -> span(d)).toArray(DomContent[]::new)))
       .with(Icon.of("caret-right"));
   }
 

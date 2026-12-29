@@ -38,7 +38,8 @@ public class DevicePage
           div().withClass("group").with(
             Page.results(LIST, devices, search, text(DEVICES_NONE.of()), d ->
               Page.linkRow(Paths.select(Paths.DEVICE, d.id(), search), icon(d), title(d),
-                  (d.isBlocked() ? DEVICE_BLOCKED.of() + " · " : "") + osOf(d) + " · " + (d.certs() == 1 ? DEVICE_CERT.of() : DEVICE_CERTS.of(d.certs())))
+                  (d.isBlocked() ? DEVICE_BLOCKED.of() + " · " : "") + osOf(d) + " · " + (d.certs() == 1 ? DEVICE_CERT.of() : DEVICE_CERTS.of(d.certs())),
+                  d.licenceNumber().isEmpty() ? "" : DEVICE_LICENCE.of() + " " + d.licenceNumber())
                 .withClass(selected != null && selected.id() == d.id() ? "row selected" : "row")))
         ),
 
@@ -48,7 +49,9 @@ public class DevicePage
             Page.hidden("id", String.valueOf(selected.id())),
             div().withClass("fields").with(
               Page.field("name", NAME.of(), selected.name(), DEVICE_NAME_EXAMPLE.of(), false),
-              div().withClass("wide").with(Page.field("dev-id", DEVICE_ID.of(), selected.devId(), "", true))
+              div().withClass("wide").with(Page.field("dev-id", DEVICE_ID.of(), selected.devId(), "", true)),
+              iff(!isPhone(selected), div().withClass("wide").with(
+                Page.field("licence-number", DEVICE_LICENCE.of(), selected.licenceNumber(), DEVICE_LICENCE_UNKNOWN.of(), true)))
             ),
             div().withClass("actions").with(
               button(SAVE.of()).withType("submit").withClass("button main"),
@@ -58,7 +61,7 @@ public class DevicePage
           access(selected, crl),
           Page.groupTitle(CERTIFICATES.of()),
           iff(!selected.isBlocked(), renewal(selected, certs)),
-          div().withId("certificate-list").withClass("group").with(each(certs, c -> CertificatePage.deviceRow(c, selected.isBlocked())))
+          div().withId("certificate-list").withClass("group").with(each(certs, c -> CertificatePage.deviceRow(c, selected, c == certs.get(0))))
         )
       )
     );
@@ -101,8 +104,13 @@ public class DevicePage
   private static String icon(DeviceStore.Device d)
   {
     if (d.isBlocked()) return "prohibit";
+    return isPhone(d) ? "device-mobile" : "laptop";
+  }
+
+  private static boolean isPhone(DeviceStore.Device d)
+  {
     DeviceOs os = DeviceOs.of(d.os());
-    return os == null || os.phone ? "device-mobile" : "laptop";
+    return os == null || os.phone;
   }
 
   private static String osOf(DeviceStore.Device d)
