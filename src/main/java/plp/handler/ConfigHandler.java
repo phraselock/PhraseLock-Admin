@@ -7,6 +7,7 @@ import plp.config.DbType;
 import plp.config.Paths;
 import plp.lib.ConfigPathResolver;
 import plp.lib.AdminSessionDao;
+import plp.service.CoreLicence;
 import plp.ui.ConfigPage;
 import plp.ui.Page;
 import plp.ui.Text;
@@ -36,7 +37,7 @@ public class ConfigHandler
     config.routes.get(Paths.CONFIG, ctx ->
     {
       ctx.contentType(Page.CONTENT_TYPE);
-      ctx.result(ConfigPage.renderHub(LoginHandler.visitor(ctx)));
+      ctx.result(ConfigPage.renderHub(LoginHandler.visitor(ctx), CoreLicence.current()));
     });
 
     // ── application.properties ────────────────────────────────────────────

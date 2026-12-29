@@ -17,6 +17,7 @@ import plp.handler.DeviceHandler;
 import plp.handler.FidoHandler;
 import plp.handler.KeePassHandler;
 import plp.handler.KeyEncryptionHandler;
+import plp.handler.LicenceHandler;
 import plp.handler.LoginHandler;
 import plp.handler.SmartCardHandler;
 import plp.handler.UserHandler;
@@ -110,6 +111,7 @@ public class Application
       new KeyEncryptionHandler().registerRoutes(config);
       new DatabaseHandler().registerRoutes(config);
       new ConfigHandler().registerRoutes(config);
+      new LicenceHandler().registerRoutes(config);
 
       // ── FIDO2 login ───────────────────────────────────────────────────────
       if (AppConfig.isWebAuthnEnabled()) new WebAuthnHandler().registerRoutes(config);

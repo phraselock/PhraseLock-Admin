@@ -1,6 +1,7 @@
 package plp.ui;
 
 import plp.config.Paths;
+import plp.service.CoreLicence;
 
 import java.util.List;
 
@@ -11,10 +12,11 @@ public class ConfigPage
 {
   // ── Hub ──────────────────────────────────────────────────────────────────
 
-  public static String renderHub(Visitor visitor)
+  public static String renderHub(Visitor visitor, CoreLicence.Info licence)
   {
     return Page.render(visitor, OVERVIEW.of(), Paths.CONFIG,
       text(OVERVIEW_EXPLAIN.of()), null,
+      LicencePage.warning(licence),
       div().withClass("columns").with(
         section(
           Page.groupTitle(OVERVIEW_USERS_DEVICES.of()),
@@ -40,6 +42,8 @@ public class ConfigPage
         section(
           Page.groupTitle(CONFIGURATION.of()),
           div().withClass("group").with(
+            Page.linkRow(Paths.LICENCE, "seal-check", LICENCE.of(),
+              OVERVIEW_LICENCE.of()),
             Page.linkRow(Paths.APPLICATION_CONFIG, "sliders-horizontal", APPLICATION.of(),
               OVERVIEW_APPLICATION.of()),
             Page.linkRow(Paths.MQTT_CONFIG, "cloud", MQTT.of(),

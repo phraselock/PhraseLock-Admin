@@ -17,6 +17,7 @@ import plp.lib.SmartCardCertStore;
 import plp.lib.SmartCardConfig;
 import plp.lib.SmartCardTokenStore;
 import plp.lib.SmartCardUserStore;
+import plp.service.CoreLicence;
 import plp.service.JwtService;
 import plp.service.RestX;
 
@@ -62,8 +63,17 @@ public class PLPHandler
       case "clientcertios" -> handle(ctx, this::clientCertIos);
       case "clientcertand" -> handle(ctx, this::clientCertAnd);
       case "test"         -> handle(ctx, this::test);
+      case "domain"       -> challenge(ctx);
       default             -> ctx.status(HttpStatus.INTERNAL_SERVER_ERROR);
     }
+  }
+
+  /** For plp-core, only while this server requests its licence token. */
+  private static void challenge(Context ctx)
+  {
+    String challenge = CoreLicence.challenge();
+    if (challenge == null) ctx.status(HttpStatus.NOT_FOUND);
+    else                   ctx.contentType(ContentType.JSON).result(new JSONObject().put(CoreLicence.CHALLENGE, challenge).toString());
   }
 
   private interface Operation

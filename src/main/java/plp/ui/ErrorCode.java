@@ -1,5 +1,6 @@
 package plp.ui;
 
+import plp.config.Paths;
 import plp.lib.KeyProtection;
 
 /** Result of an action that a page shows: the code in the address (parameter error) and its text. */
@@ -26,6 +27,14 @@ public enum ErrorCode
   CRL_FAILED("crl", Text.ERROR_CRL_FAILED),
   DEVICE_CRL_FAILED("device-crl", Text.ERROR_DEVICE_CRL_FAILED),
   ASSIGNED("assigned", Text.ERROR_ASSIGNED),
+  LICENCE_ORG("licence-org", Text.ERROR_LICENCE_ORG),
+  LICENCE_EMAIL("licence-email", Text.ERROR_LICENCE_EMAIL),
+  LICENCE_DOMAIN("licence-domain", Text.ERROR_LICENCE_DOMAIN),
+  LICENCE_DNS("licence-dns", Text.ERROR_LICENCE_DNS),
+  LICENCE_PROOF("licence-proof", Text.ERROR_LICENCE_PROOF, Paths.CORE_CHALLENGE),
+  LICENCE_INACTIVE("licence-inactive", Text.ERROR_LICENCE_INACTIVE),
+  LICENCE_LIMIT("licence-limit", Text.ERROR_LICENCE_LIMIT),
+  LICENCE_NO_ANSWER("licence-no-answer", Text.ERROR_LICENCE_NO_ANSWER),
   /** UserPage shows the entries that are in the way instead of this text. */
   IN_USE("in-use", Text.ERROR_FAILED),
   FAILED("save", Text.ERROR_FAILED);
@@ -45,6 +54,22 @@ public enum ErrorCode
   public String message()
   {
     return text.of(arguments);
+  }
+
+  /** reason: from the answer of plp-core (Registration.Refusal there). */
+  public static ErrorCode ofLicence(String reason)
+  {
+    return switch (reason)
+    {
+      case "ORG"      -> LICENCE_ORG;
+      case "EMAIL"    -> LICENCE_EMAIL;
+      case "DOMAIN"   -> LICENCE_DOMAIN;
+      case "DNS"      -> LICENCE_DNS;
+      case "PROOF"    -> LICENCE_PROOF;
+      case "INACTIVE" -> LICENCE_INACTIVE;
+      case "LIMIT"    -> LICENCE_LIMIT;
+      default         -> LICENCE_NO_ANSWER;
+    };
   }
 
   /** null without a code, FAILED for an unknown one. */

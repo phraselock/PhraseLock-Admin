@@ -106,14 +106,20 @@ public class AppConfig
   public static String plCoreUrl()  { return PROPS.getProperty(ConfigKeys.PL_CORE_URL, ConfigKeys.DEFAULT_PL_CORE_URL); }
 
   /** EC P-256 public key of plp-core for verifying JWTs issued by plp-core. */
-  public static PublicKey plCorePublicKey()
+  public static PublicKey plCorePublicKey() { return plCorePublicKey(plCorePublicKeyX(), plCorePublicKeyY()); }
+
+  public static String plCorePublicKeyX() { return PROPS.getProperty(ConfigKeys.PL_CORE_JWT_EC_PUB_X, "").trim(); }
+  public static String plCorePublicKeyY() { return PROPS.getProperty(ConfigKeys.PL_CORE_JWT_EC_PUB_Y, "").trim(); }
+
+  /** x, y: hex. */
+  public static PublicKey plCorePublicKey(String x, String y)
   {
     try
     {
       ECNamedCurveParameterSpec spec = ECNamedCurveTable.getParameterSpec("P-256");
       ECPoint point = spec.getCurve().createPoint(
-        new BigInteger(1, HexFormat.of().parseHex(PROPS.getProperty(ConfigKeys.PL_CORE_JWT_EC_PUB_X))),
-        new BigInteger(1, HexFormat.of().parseHex(PROPS.getProperty(ConfigKeys.PL_CORE_JWT_EC_PUB_Y))));
+        new BigInteger(1, HexFormat.of().parseHex(x)),
+        new BigInteger(1, HexFormat.of().parseHex(y)));
       return KeyFactory.getInstance("EC", "BC").generatePublic(new ECPublicKeySpec(point, spec));
     }
     catch (Exception e) { throw new RuntimeException("Cannot build plp-core public key", e); }

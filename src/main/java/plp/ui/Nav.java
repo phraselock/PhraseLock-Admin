@@ -30,6 +30,7 @@ public class Nav
       ),
       Page.groupTitle(CONFIGURATION.of()),
       nav().withClass("nav").with(
+        item(Paths.LICENCE,          "seal-check",         LICENCE.of(),     currentPath),
         item(Paths.APPLICATION_CONFIG,       "sliders-horizontal", APPLICATION.of(), currentPath),
         item(Paths.MQTT_CONFIG,      "cloud",              MQTT.of(),        currentPath),
         item(Paths.SMARTCARD_CONFIG, "certificate",        SMARTCARD.of(),   currentPath),

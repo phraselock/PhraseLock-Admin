@@ -24,6 +24,7 @@ public final class Paths
   public static final String MQTT_CONFIG        = ADMIN + "/mqttconfig";
   public static final String SMARTCARD_CONFIG   = ADMIN + "/smartcardconfig";
   public static final String KEEPASS_CONFIG     = ADMIN + "/keepass";
+  public static final String LICENCE            = ADMIN + "/licence";
   public static final String IMG                = ADMIN + "/img";
   public static final String CSS                = ADMIN + "/css";
   public static final String JS                 = ADMIN + "/js";
@@ -62,6 +63,7 @@ public final class Paths
   public static final String KEY_ENCRYPTION_FORGET    = KEY_ENCRYPTION + "/forget";
   public static final String KEY_ENCRYPTION_CHANGE    = KEY_ENCRYPTION + "/change";
   public static final String KEY_ENCRYPTION_RESET     = KEY_ENCRYPTION + "/reset";
+  public static final String LICENCE_REQUEST          = LICENCE + "/request";
   public static final String CERTIFICATE_P12          = CERTIFICATE + "/p12";
   public static final String FIDO_NEW_CODE            = FIDO + "/newcode";
   public static final String FIDO_DELETE_CODE         = FIDO + "/deletecode";
@@ -91,6 +93,10 @@ public final class Paths
 
   public static final String API_VALIDATE = "/api/mqtt/v1/validate";
   public static final String CORE_LICENSE = "/api/plp/v1/validate/licverify/";
+
+  /** plp-core issues the licence token there and asks CORE_CHALLENGE of this server before (DomainProof in plp-core). */
+  public static final String CORE_REGISTER  = "/api/plp/v1/validate/register";
+  public static final String CORE_CHALLENGE = API_VALIDATE + "/domain";
 
   // ── Parameters in the address of a page ───────────────────────────────────────
 
