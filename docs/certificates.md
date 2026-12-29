@@ -272,7 +272,7 @@ new certificate, but the list stays as it was until the key is entered. The list
 
 **Devices** (`/admin/device`):
 
-- the phones and PCs, with a search for name, device ID and serial number. Each device can get a name and can be blocked, see
+- the phones and PCs, with a search for name, device ID, licence number (only PC, Mac and Linux) and serial number. Each device can get a name and can be blocked, see
   [Revoking](#revoking).
 - the certificates issued to a device, and which one it gets at its next request: the existing one or a new one. **Issue new certificate** changes that; the
   previous certificates stay valid. The key of the device stays the same, so if it may have been stolen, block the device. Certificates issued by plp-admin 1.0.6 and earlier are not in the list. The end date is the one of
