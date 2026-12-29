@@ -1,4 +1,4 @@
--- Tables of plp-admin for SQLite (DBSqlite), version 10.
+-- Tables of plp-admin for SQLite (DBSqlite), version 11.
 -- A new database is created from this file. If something changes here, raise CURRENT_DB_VERSION in DBSqlite and add the
 -- step from the previous version to DBSqlite.migrate(), so that existing databases get the same change.
 -- Statements are separated by a line that contains only a semicolon.
@@ -72,14 +72,16 @@ CREATE TABLE devices (
   blocked_at TEXT
 )
 ;
--- Certificates of the devices for the MQTT broker, without private keys. Each registration of a device adds one.
+-- Certificates of the devices for the MQTT broker, without private keys. cert_pem: the certificate, it is delivered again at the
+-- next request of the device; empty if the device gets a new one then.
 -- port: the CA of this broker port has signed. not_after: end of the certificate, at the latest the end of the CA.
 CREATE TABLE device_certs (
   serial_hex TEXT PRIMARY KEY,
   device_id  INTEGER NOT NULL REFERENCES devices (id) ON DELETE RESTRICT,
   port       TEXT NOT NULL,
   issued_at  TEXT NOT NULL,
-  not_after  TEXT NOT NULL
+  not_after  TEXT NOT NULL,
+  cert_pem   TEXT
 )
 ;
 CREATE INDEX device_certs_idx01 ON device_certs (device_id)

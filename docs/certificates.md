@@ -47,8 +47,8 @@ flowchart LR
 | 2 | client certificate `.p12` | `clients-api/make_client.sh`; further ones also plp-admin, page **Client Certificates** | installation; later as needed | 10 years |
 | 3 | MQTT CA: root, intermediate | `clients-mqtt/make_ca.sh 8883` | installation, once | 20 years, 10 years |
 | 3 | client certificate of plp-admin | `clients-mqtt/make_client.sh 8883` | installation of plp-admin, once | 10 years |
-| 3 | device certificate, device sends its public key (Windows, Linux, Android) | plp-admin, `ClientCert.issueFromPublicKey` | on request of the device | 10 years |
-| 3 | device certificate as PKCS#12 (iOS, Mac) | plp-admin, `ClientCert.issuePkcs12`, `issuePkcs12WithEku` | on request of the device | 20 years |
+| 3 | device certificate, device sends its public key (Windows, Linux, Android; iOS and Mac if the app does so) | plp-admin, `ClientCert.issueFromPublicKey` | on request of the device | 10 years |
+| 3 | device certificate as PKCS#12 (iOS and Mac without a public key) | plp-admin, `ClientCert.issuePkcs12`, `issuePkcs12WithEku` | on request of the device | 20 years |
 | 4 | proxy CA | `server/make_ca.sh` | installation of the proxy, once | 10 years |
 | 4 | frps certificate | `server/make_server.sh` | every run of the proxy installer | 10 years |
 | 4 | frpc certificate | `server/make_client_frp.sh` | installation of the proxy | 10 years |
@@ -95,10 +95,12 @@ time as `ca.*.pkcs8.key`. Nothing reads this copy. `mqtt_8883.pkcs8.key` is some
 1. A PC or Mac calls `/api/mqtt/v1/validate/clientcert` and shows its client certificate from area 2. nginx refuses the call without it.
    Phones call `clientcertios` or `clientcertand`, for them nginx asks for no client certificate.
 2. plp-admin asks plp-core whether the pairing data of the device is valid (`pl.core.jwt`). If not, there is no certificate.
-3. plp-admin signs with the MQTT intermediate. Windows and Android send a public key and get the certificate, their private key never leaves the
-   device. For iOS and Mac plp-admin creates the key pair and sends it as PKCS#12 with a random password; it does not keep a copy.
-4. plp-admin writes device ID and system (table `devices`) and serial number and end date (table `device_certs`) to its database, without any
-   key. A device that registers again keeps its entry and gets one more certificate.
+3. plp-admin signs with the MQTT intermediate. Windows, Linux and Android send a public key and get the certificate, their private key never leaves the
+   device. iOS and Mac can do the same; without a public key plp-admin creates the key pair and sends it as PKCS#12 with a random password; it does not keep a copy.
+4. plp-admin writes device ID and system (table `devices`) and the certificate with serial number and end date (table `device_certs`) to its database,
+   without any key. A device that registers again keeps its entry.
+   **With the same public key it gets the same certificate again**, as long as it is valid for at least one more year and the CA still has the same key. Otherwise, and
+   always with PKCS#12, it gets one more certificate. **Issue new certificate** on the page **Devices** has the next request answered with a new one.
 5. The device uses the certificate for Mosquitto. The broker also asks for user name and password.
    plp-admin itself does not check the certificate of the broker (`ACCEPT_ALL_CERTS` in `MqttService`).
 
@@ -153,8 +155,8 @@ Run the commands as root on the server. `<root key file>` is the copy of `root.*
 for its password. Name and key of the intermediate stay the same, only the end date changes: **no device needs a new certificate.**
 The previous file is kept next to it with the date in its name. The page **Certificate Authorities** shows the commands of the areas 2 and 3.
 
-The certificates below the intermediate have an end date of their own. Those of the devices are replaced when the device requests a
-new one.
+The certificates below the intermediate have an end date of their own. Those of the devices are replaced when the device sends a
+request in the last year before the end.
 
 If the key of an intermediate has fallen into the wrong hands, move `ca.intermediate.*.key` and `.pem` of the area away and run the same
 command. It then creates a new key, and all certificates signed with the old one are refused. After that: a new `.p12` in area 2
@@ -272,7 +274,8 @@ new certificate, but the list stays as it was until the key is entered. The list
 
 - the phones and PCs, with a search for name, device ID and serial number. Each device can get a name and can be blocked, see
   [Revoking](#revoking).
-- the certificates issued to a device. Certificates issued by plp-admin 1.0.6 and earlier are not in the list. The end date is the one of
+- the certificates issued to a device, and which one it gets at its next request: the existing one or a new one. **Issue new certificate** changes that; the
+  previous certificates stay valid. The key of the device stays the same, so if it may have been stolen, block the device. Certificates issued by plp-admin 1.0.6 and earlier are not in the list. The end date is the one of
   the CA if the CA ends first.
 
 The last 90 days before the end are marked, the commands that renew the intermediates of the areas 2 and 3 and the certificate of plp-admin are always shown.
@@ -345,7 +348,7 @@ status 200, `valid` tells the difference.
 | `tls` | name of the broker; must not be empty except for `smartcard`, plp-admin does not use it |
 | `defaultMode` | `0` or something else, selects the OID in the certificate, see below |
 | `oidExt` | only iOS: end of the OID, `0` if it is missing |
-| `pubpemb64` | only Windows and Android: public key as PEM, in Base64 |
+| `pubpemb64` | public key as PEM, in Base64; required for Windows, Linux and Android. iOS and Mac without it get a PKCS#12 |
 | `token` | only `smartcard`: from the QR code |
 | `asXML` | `1`: the answer is `<root><valid>1</valid>…</root>` instead of JSON |
 
@@ -355,8 +358,8 @@ come without a client certificate.
 
 | Answer to | Fields |
 |---|---|
-| Windows, Linux, Android | `valid` = `1`, `certb64` (certificate as PEM, in Base64), `serialnr` (hex), `ccrt` = `0` |
-| Mac, iOS | `valid` = `1`, `crt` (PKCS#12 in hex), `pwd` (its password, new for each request), `ccrt` = `0` |
+| Windows, Linux, Android; iOS and Mac with `pubpemb64` | `valid` = `1`, `certb64` (certificate as PEM, in Base64), `serialnr` (hex), `ccrt` = `0` |
+| iOS, Mac without `pubpemb64` | `valid` = `1`, `crt` (PKCS#12 in hex), `pwd` (its password, new for each request), `ccrt` = `0` |
 | `smartcard` | the same as for iOS, and `upn` |
 | refused | `valid` = `0` |
 
@@ -365,7 +368,7 @@ in its memory for one certificate, with an end time.
 
 ### Certificates for phones and PCs
 
-| | Windows, Linux, Android | Mac, iOS |
+| | With `pubpemb64` | Mac, iOS without `pubpemb64` |
 |---|---|---|
 | Key | from the device, P-256 | created by plp-admin, P-256; not kept |
 | Subject | `CN=com.phraselock.clientcert` | see the example, `CN` ends with `.c` or `.d` |

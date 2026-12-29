@@ -75,6 +75,9 @@ The page **Devices** (`/admin/device`) shows the phones and PCs with their certi
 (`mqtt.crl.file` in `mqtt.properties`, `crlfile` in Mosquitto). The installer does not set it up, the steps are in
 [docs/certificates.md](docs/certificates.md#blocking-a-device). Restart Mosquitto after each change, the page shows the command.
 
+**Same certificate again:** a device that sends its public key gets its existing certificate at each request, as long as that is valid for at least one more
+year. **Issue new certificate** on the page **Devices** has the next request answered with a new one.
+
 - **Replaces plp-backend and plp-custom.** They must not run at the same time (plp-custom uses the same port). If the
   installer finds them running or enabled it offers to stop and disable them (`systemctl stop` / `disable`).
   Nothing is deleted. An old nginx include `plp-backend.conf` becomes `plp-admin.conf`: the old file is

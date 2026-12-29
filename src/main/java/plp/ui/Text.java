@@ -301,6 +301,10 @@ public enum Text
   DEVICE_RESTART,
   DEVICE_NO_CRL,
   DEVICE_BLOCK_QUESTION,
+  DEVICE_NEXT_REQUEST,
+  DEVICE_CERT_AGAIN,
+  DEVICE_CERT_NEW,
+  DEVICE_RENEW,
 
   // ── Certificate Authorities ────────────────────────────────────────────────
 

@@ -28,6 +28,7 @@ import java.io.StringReader;
 import java.io.StringWriter;
 import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.security.KeyStore;
@@ -39,6 +40,7 @@ import java.security.spec.ECGenParameterSpec;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.Date;
 import java.util.HexFormat;
@@ -51,9 +53,8 @@ import java.util.List;
  */
 public class ClientCert implements IClientCertIssuer
 {
-  // matches client_extension_C.cnf / client_extension_D.cnf
+  // matches client_extension_C.cnf, for client_extension_D.cnf see IClientCertIssuer
   private static final String EKU_OID_C = "1.3.6.1.4.1.59269.100.12";
-  private static final String EKU_OID_D = "1.3.6.1.4.1.59269.100.13";
 
   private static final String CN_C = "com.phraselock.cc.c";
   private static final String CN_D = "com.phraselock.cc.d";
@@ -64,6 +65,9 @@ public class ClientCert implements IClientCertIssuer
 
   private static final Duration PUBKEY_CERT_VALIDITY = Duration.ofDays(3650); // 10 years
   private static final Duration ECC_CERT_VALIDITY = Duration.ofDays(7300);    // 20 years
+
+  /** A certificate that is valid for a shorter time is not delivered again. */
+  private static final Duration REUSE_MIN_VALIDITY = Duration.ofDays(365);
 
   static
   {
@@ -79,16 +83,15 @@ public class ClientCert implements IClientCertIssuer
 
   /**
    * Port of createPrimeMQTTClientCert() / make_client_cert_from_publpem.sh:
-   * signs a certificate for the device-supplied public key (win/android),
+   * signs a certificate for the device-supplied public key,
    * extensions per client_extension_C.cnf / client_extension_D.cnf.
    */
   @Override
-  public CertResult issueFromPublicKey(byte[] publicKeyPem, String port, String defaultMode) throws Exception
+  public CertResult issueFromPublicKey(byte[] publicKeyPem, String port, String defaultMode, String ekuOid) throws Exception
   {
     CaKeyStore ca = CaKeyStore.loadForPort(caDirectory, port);
     PublicKey publicKey = readPublicKey(publicKeyPem);
 
-    String ekuOid = defaultMode.equals("0") ? EKU_OID_C : EKU_OID_D;
     String serialHex = randomSerialHex();
 
     X509Certificate cert = signCertificate(
@@ -97,11 +100,49 @@ public class ClientCert implements IClientCertIssuer
       publicKey,
       serialHex,
       PUBKEY_CERT_VALIDITY,
-      List.of(ekuOid)
+      List.of(purpose(defaultMode, ekuOid))
     );
 
-    String certB64 = Base64.getEncoder().encodeToString(toPem(cert).getBytes(StandardCharsets.US_ASCII));
-    return new CertResult(serialHex, certB64, endOf(cert, ca));
+    return new CertResult(serialHex, base64(toPem(cert)), endOf(cert, ca.certificate()));
+  }
+
+  /** Works without the private key of the CA. */
+  @Override
+  public CertResult reuse(String serialNr, String certPem, byte[] publicKeyPem, String port, String defaultMode, String ekuOid) throws Exception
+  {
+    X509Certificate cert = readCertificate(certPem);
+    X509Certificate ca   = CaKeyStore.certificateForPort(caDirectory, port);
+    if (!Arrays.equals(cert.getPublicKey().getEncoded(), readPublicKey(publicKeyPem).getEncoded())) return null;
+    if (!cert.getExtendedKeyUsage().contains(purpose(defaultMode, ekuOid)) || !isSignedBy(cert, ca)) return null;
+
+    // a new one would not be valid for longer than the CA either
+    Date end    = endOf(cert, ca);
+    Date needed = Date.from(Instant.now().plus(REUSE_MIN_VALIDITY));
+    if (end.before(needed) && end.before(ca.getNotAfter())) return null;
+    return new CertResult(serialNr, base64(certPem), end);
+  }
+
+  private static String purpose(String defaultMode, String ekuOid)
+  {
+    return defaultMode.equals("0") ? EKU_OID_C : ekuOid;
+  }
+
+  private static boolean isSignedBy(X509Certificate cert, X509Certificate ca)
+  {
+    try
+    {
+      cert.verify(ca.getPublicKey());
+      return cert.getIssuerX500Principal().equals(ca.getSubjectX500Principal());
+    }
+    catch (GeneralSecurityException e)
+    {
+      return false;
+    }
+  }
+
+  private static String base64(String pem)
+  {
+    return Base64.getEncoder().encodeToString(pem.getBytes(StandardCharsets.US_ASCII));
   }
 
   /**
@@ -147,7 +188,7 @@ public class ClientCert implements IClientCertIssuer
 
     ByteArrayOutputStream out = new ByteArrayOutputStream();
     pkcs12.store(out, password.toCharArray());
-    return new Pkcs12Result(serialHex, HexFormat.of().formatHex(out.toByteArray()), endOf(cert, ca));
+    return new Pkcs12Result(serialHex, HexFormat.of().formatHex(out.toByteArray()), endOf(cert, ca.certificate()));
   }
 
   /**
@@ -178,10 +219,10 @@ public class ClientCert implements IClientCertIssuer
   }
 
   /** A certificate is accepted only as long as its CA is valid too. */
-  private static Date endOf(X509Certificate cert, CaKeyStore ca)
+  private static Date endOf(X509Certificate cert, X509Certificate ca)
   {
     Date end = cert.getNotAfter();
-    Date caEnd = ca.certificate().getNotAfter();
+    Date caEnd = ca.getNotAfter();
     return end.before(caEnd) ? end : caEnd;
   }
 
@@ -237,6 +278,14 @@ public class ClientCert implements IClientCertIssuer
     X509CertificateHolder holder = builder.build(signer);
 
     return new JcaX509CertificateConverter().setProvider("BC").getCertificate(holder);
+  }
+
+  private static X509Certificate readCertificate(String pem) throws Exception
+  {
+    try (PEMParser parser = new PEMParser(new StringReader(pem)))
+    {
+      return new JcaX509CertificateConverter().setProvider("BC").getCertificate((X509CertificateHolder) parser.readObject());
+    }
   }
 
   /**

@@ -26,7 +26,7 @@ public final class DBSqlite implements DB
   private static final int    BUSY_TIMEOUT_MS    = 5000;
   private static final String DB_NAME            = "phraselock.db";
   private static final String SCHEMA             = "/db/phraselock.sql";
-  private static final int    CURRENT_DB_VERSION = 10;
+  private static final int    CURRENT_DB_VERSION = 11;
 
   static final DateTimeFormatter FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
@@ -134,6 +134,7 @@ public final class DBSqlite implements DB
         case 7 -> mergePendingUsers(conn);
         case 8 -> createDevices(conn);
         case 9 -> update(conn, "ALTER TABLE devices ADD COLUMN blocked_at TEXT");
+        case 10 -> update(conn, "ALTER TABLE device_certs ADD COLUMN cert_pem TEXT");
         default -> throw new SQLException("no migration from version " + v);
       }
     }
@@ -707,7 +708,7 @@ public final class DBSqlite implements DB
   }
 
   @Override
-  public void addDeviceCert(String serialHex, String devId, String os, String port, Date notAfter) throws SQLException
+  public void addDeviceCert(String serialHex, String devId, String os, String port, Date notAfter, String certPem) throws SQLException
   {
     String now = now();
     try (Connection conn = open())
@@ -715,16 +716,43 @@ public final class DBSqlite implements DB
       conn.setAutoCommit(false);
       update(conn, "INSERT INTO devices (dev_id, os, created_at, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT (dev_id) DO UPDATE SET os = excluded.os",
         devId, os, now, now);
-      update(conn, "INSERT INTO device_certs (serial_hex, device_id, port, issued_at, not_after) SELECT ?, id, ?, ?, ? FROM devices WHERE dev_id = ?",
-        serialHex, port, now, text(notAfter), devId);
+      update(conn, "INSERT INTO device_certs (serial_hex, device_id, port, issued_at, not_after, cert_pem) SELECT ?, id, ?, ?, ?, ? FROM devices WHERE dev_id = ?",
+        serialHex, port, now, text(notAfter), certPem, devId);
       conn.commit();
     }
   }
 
   @Override
+  public List<DeviceCertStore.Stored> storedDeviceCerts(String devId, String port) throws SQLException
+  {
+    return list(rs -> new DeviceCertStore.Stored(rs.getString("serial_hex"), rs.getString("cert_pem")),
+      "SELECT serial_hex, cert_pem FROM device_certs JOIN devices ON id = device_id WHERE dev_id = ? AND port = ? AND cert_pem IS NOT NULL " +
+      "ORDER BY issued_at DESC, device_certs.rowid DESC", devId, port);
+  }
+
+  @Override
+  public void updateDeviceCert(String serialHex, String os, Date notAfter) throws SQLException
+  {
+    try (Connection conn = open())
+    {
+      conn.setAutoCommit(false);
+      update(conn, "UPDATE devices SET os = ? WHERE id = (SELECT device_id FROM device_certs WHERE serial_hex = ?)", os, serialHex);
+      update(conn, "UPDATE device_certs SET not_after = ? WHERE serial_hex = ?", text(notAfter), serialHex);
+      conn.commit();
+    }
+  }
+
+  @Override
+  public boolean renewDeviceCerts(int deviceId) throws SQLException
+  {
+    return update("UPDATE device_certs SET cert_pem = NULL WHERE device_id = ? AND cert_pem IS NOT NULL", deviceId);
+  }
+
+  @Override
   public List<DeviceCertStore.Cert> deviceCerts(int deviceId) throws SQLException
   {
-    return list(rs -> new DeviceCertStore.Cert(rs.getString("serial_hex"), rs.getString("port"), rs.getString("issued_at"), rs.getString("not_after")),
+    return list(rs -> new DeviceCertStore.Cert(rs.getString("serial_hex"), rs.getString("port"), rs.getString("issued_at"), rs.getString("not_after"),
+                                                    rs.getString("cert_pem") != null),
       "SELECT * FROM device_certs WHERE device_id = ? ORDER BY issued_at DESC, rowid DESC", deviceId);
   }
 

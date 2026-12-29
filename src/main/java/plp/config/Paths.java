@@ -52,6 +52,7 @@ public final class Paths
   public static final String DEVICE_SAVE              = DEVICE + "/save";
   public static final String DEVICE_BLOCK             = DEVICE + "/block";
   public static final String DEVICE_UNBLOCK           = DEVICE + "/unblock";
+  public static final String DEVICE_RENEW             = DEVICE + "/renew";
   public static final String KEEPASS_DEVICE_DELETE    = KEEPASS_DEVICE + "/delete";
   public static final String AUTHORITY_KEY            = AUTHORITY + "/key";
   public static final String AUTHORITY_KEY_FORGET     = AUTHORITY + "/key/forget";

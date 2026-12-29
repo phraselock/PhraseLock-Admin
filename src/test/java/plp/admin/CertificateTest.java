@@ -44,6 +44,7 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.stream.Stream;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -58,6 +59,7 @@ import static plp.support.Html.rows;
 class CertificateTest
 {
   private static final String   PORT        = "8883";
+  private static final String   OID_EXT     = "4711";
   private static final Duration CA_VALIDITY = Duration.ofDays(1000);
   private static final String   CA_END      = LocalDate.now().plusDays(CA_VALIDITY.toDays()).toString();
 
@@ -91,11 +93,17 @@ class CertificateTest
     return settings;
   }
 
+  /** With a new key each time; iOS and Mac without one, as the apps did up to now. */
   private JSONObject request(String type, String os, String devId, String qrc) throws Exception
   {
-    String pem = "-----BEGIN PUBLIC KEY-----\n" + Base64.getMimeEncoder().encodeToString(TestCa.ecKeys().getPublic().getEncoded()) + "\n-----END PUBLIC KEY-----\n";
+    return request(type, os, devId, qrc, os.equals("ios") || os.equals("apple") ? null : TestCa.ecKeys(), "0");
+  }
+
+  private JSONObject request(String type, String os, String devId, String qrc, KeyPair keys, String defaultMode) throws Exception
+  {
+    String pem = keys == null ? "" : "-----BEGIN PUBLIC KEY-----\n" + Base64.getMimeEncoder().encodeToString(keys.getPublic().getEncoded()) + "\n-----END PUBLIC KEY-----\n";
     JSONObject json = new JSONObject().put(PLPRequest.DEV_ID, devId).put(PLPRequest.QRC, qrc).put(PLPRequest.OS, os).put(PLPRequest.TLS, "example.com")
-      .put(PLPRequest.PORT, PORT).put(PLPRequest.DEFAULT_MODE, "0")
+      .put(PLPRequest.PORT, PORT).put(PLPRequest.DEFAULT_MODE, defaultMode).put(PLPRequest.OID_EXT, OID_EXT)
       .put(PLPRequest.PUBPEMB64, Base64.getEncoder().encodeToString(pem.getBytes(StandardCharsets.US_ASCII)));
     return new JSONObject(plp.browser().postJson(Paths.API_VALIDATE + "/" + type, json).body());
   }
@@ -137,7 +145,7 @@ class CertificateTest
     assertContains(plp.page(Paths.DEVICE, Paths.PARAM_SEARCH, "dev-2"), "Nothing found.");
   }
 
-  /** A device that registers again gets another certificate and keeps its entry. */
+  /** A phone without a key of its own gets another certificate each time and keeps its entry. */
   @Test
   void nameOfADeviceStays() throws Exception
   {
@@ -161,6 +169,94 @@ class CertificateTest
     plp.admin().post(Paths.DEVICE_SAVE, "id", id, "name", " ");
     assertEquals("dev-1", plp.value("SELECT dev_id FROM devices WHERE name IS NULL ORDER BY id"));
     assertContains(plp.admin().post(Paths.DEVICE_SAVE, "id", "99", "name", "x").location(), ErrorCode.FAILED.code);
+  }
+
+  // ── Delivering a certificate again ────────────────────────────────────────
+
+  /** Serial number of the certificate for this key. */
+  private BigInteger serial(String type, String os, KeyPair keys, String defaultMode) throws Exception
+  {
+    X509Certificate cert = certificate(request(type, os, "dev-1", "qrc", keys, defaultMode));
+    cert.verify(caKeys.getPublic());
+    assertArrayEquals(keys.getPublic().getEncoded(), cert.getPublicKey().getEncoded());
+    return cert.getSerialNumber();
+  }
+
+  @ParameterizedTest
+  @CsvSource({"clientcert,win,13", "clientcert,linux,13", "clientcert,apple,13", "clientcertand,android,13", "clientcertios,ios,1." + OID_EXT})
+  void validCertificateIsDeliveredAgain(String type, String os, String purpose) throws Exception
+  {
+    KeyPair    keys  = TestCa.ecKeys();
+    JSONObject first = request(type, os, "dev-1", "qrc", keys, "1");
+    assertFalse(first.has("crt"), "no private key is sent");
+    assertArrayEquals(keys.getPublic().getEncoded(), certificate(first).getPublicKey().getEncoded());
+    assertTrue(certificate(first).getExtendedKeyUsage().contains("1.3.6.1.4.1.59269.100." + purpose));
+    for (int i = 0; i < 3; i++) assertEquals(first.toMap(), request(type, os, "dev-1", "qrc", keys, "1").toMap());
+    assertEquals(1, plp.count("device_certs"));
+
+    // another purpose, another key or another device: a certificate of its own
+    BigInteger serial = certificate(first).getSerialNumber();
+    BigInteger other  = serial(type, os, keys, "0");
+    assertNotEquals(serial, other);
+    assertNotEquals(serial, serial(type, os, TestCa.ecKeys(), "1"));
+    assertNotEquals(serial, certificate(request(type, os, "dev-2", "qrc", keys, "1")).getSerialNumber());
+    assertEquals(4, plp.count("device_certs"));
+    assertEquals(serial, serial(type, os, keys, "1"));
+    assertEquals(other, serial(type, os, keys, "0"));
+    assertEquals(4, plp.count("device_certs"));
+  }
+
+  @Test
+  void deviceGetsANewCertificateOnRequest() throws Exception
+  {
+    KeyPair    keys  = TestCa.ecKeys();
+    BigInteger first = serial("clientcertand", "android", keys, "0");
+    String     id    = deviceId("dev-1");
+    assertContains(list(plp.page(Paths.DEVICE, Paths.PARAM_SELECT, id), "renewal"), "gets its existing certificate again", Paths.DEVICE_RENEW);
+
+    assertEquals(Paths.select(Paths.DEVICE, Integer.parseInt(id)), plp.admin().post(Paths.DEVICE_RENEW, "id", id).location());
+    String renewal = list(plp.page(Paths.DEVICE, Paths.PARAM_SELECT, id), "renewal");
+    assertContains(renewal, "The device gets a new certificate.");
+    assertContainsNot(renewal, Paths.DEVICE_RENEW);
+    assertContains(plp.admin().post(Paths.DEVICE_RENEW, "id", id).location(), ErrorCode.FAILED.code);
+
+    BigInteger second = serial("clientcertand", "android", keys, "0");
+    assertNotEquals(first, second);
+    assertEquals(second, serial("clientcertand", "android", keys, "0"));
+    assertEquals(2, plp.count("device_certs"));
+  }
+
+  /** A renewed CA has the same key and name: nothing changes for the devices. With another key they need a new certificate. */
+  @Test
+  void newCertificateOnlyForAnotherCa() throws Exception
+  {
+    KeyPair    keys  = TestCa.ecKeys();
+    BigInteger first = serial("clientcertand", "android", keys, "0");
+    TestCa.write(plp.file("service/ca.mqtt_8883.pem"), TestCa.certificate("mqtt_8883", caKeys.getPublic(), "mqtt_8883", caKeys, CA_VALIDITY.plusDays(100)));
+    Files.delete(plp.file("service/ca.mqtt_8883.key"));   // not needed for it
+    assertEquals(first, serial("clientcertand", "android", keys, "0"));
+    assertEquals(LocalDate.now().plusDays(CA_VALIDITY.toDays() + 100).toString(), plp.value("SELECT substr(not_after, 1, 10) FROM device_certs"));
+
+    caKeys = TestCa.ecKeys();
+    TestCa.write(plp.file("service/ca.mqtt_8883.pem"), TestCa.certificate("mqtt_8883", caKeys.getPublic(), "mqtt_8883", caKeys, CA_VALIDITY));
+    TestCa.write(plp.file("service/ca.mqtt_8883.key"), new JcaPKCS8Generator(caKeys.getPrivate(), null));
+    assertNotEquals(first, serial("clientcertand", "android", keys, "0"));
+  }
+
+  /** The certificate ends in 300 days, the CA later. */
+  @Test
+  void certificateThatEndsSoonIsReplaced() throws Exception
+  {
+    KeyPair keys = TestCa.ecKeys();
+    serial("clientcertand", "android", keys, "0");
+    for (int days : new int[]{300, 400})
+    {
+      TestCa.write(plp.file("device.pem"), TestCa.deviceCertificate(keys.getPublic(), "1.3.6.1.4.1.59269.100.12", "mqtt_8883", caKeys, Duration.ofDays(days)));
+      plp.update("DELETE FROM device_certs WHERE serial_hex <> (SELECT MIN(serial_hex) FROM device_certs)");
+      plp.update("UPDATE device_certs SET cert_pem = ?", Files.readString(plp.file("device.pem")));
+      serial("clientcertand", "android", keys, "0");
+      assertEquals(days < 365 ? 2 : 1, plp.count("device_certs"));
+    }
   }
 
   // ── Blocked devices ───────────────────────────────────────────────────────
@@ -275,7 +371,7 @@ class CertificateTest
   {
     plp.update("INSERT INTO devices (id, dev_id, os, created_at, updated_at) VALUES (1, 'dev', 'ios', '2026', '2026')");
     for (int days : new int[]{-1, 0, 1, 89, 90})
-      plp.update("INSERT INTO device_certs VALUES (?, 1, '8883', '2026-01-01 10:00:00', datetime('now', 'localtime', ?, '+1 minute'))", "abcd" + days, days + " days");
+      plp.update("INSERT INTO device_certs VALUES (?, 1, '8883', '2026-01-01 10:00:00', datetime('now', 'localtime', ?, '+1 minute'), NULL)", "abcd" + days, days + " days");
     String certs = list(plp.page(Paths.DEVICE, Paths.PARAM_SELECT, "1"), "certificate-list");
     assertContains(certs, "state bad\">Expired ", "state\">Expires within a day<", "state\">Expires in 1 day<", "state\">Expires in 89 days<",
       "state ok\">Until ");
@@ -401,16 +497,17 @@ class CertificateTest
     assertContains(plp.page(Paths.CERTIFICATE), "value=\"server.example.com\"");
   }
 
-  /** Linux clients up to 1.1.6 send win: the system changes with the next certificate, the name stays. */
+  /** Linux clients up to 1.1.6 send win: the system changes with the next request, the name stays. */
   @Test
-  void linuxIsShownWithTheNextCertificate() throws Exception
+  void linuxIsShownWithTheNextRequest() throws Exception
   {
-    certificate(request("clientcert", "win", "pc-1", "qrc")).verify(caKeys.getPublic());
+    KeyPair keys = TestCa.ecKeys();
+    certificate(request("clientcert", "win", "pc-1", "qrc", keys, "0")).verify(caKeys.getPublic());
     String id = deviceId("pc-1");
     plp.admin().post(Paths.DEVICE_SAVE, "id", id, "name", "Server room");
     assertContains(list(plp.page(Paths.DEVICE), "device-list"), "Server room", "Windows · 1 certificate");
-    certificate(request("clientcert", "linux", "pc-1", "qrc")).verify(caKeys.getPublic());
-    assertContains(list(plp.page(Paths.DEVICE), "device-list"), "Server room", "Linux · 2 certificates");
+    certificate(request("clientcert", "linux", "pc-1", "qrc", keys, "0")).verify(caKeys.getPublic());
+    assertContains(list(plp.page(Paths.DEVICE), "device-list"), "Server room", "Linux · 1 certificate<");
   }
 
   /** The case of a server without the key: only while it is entered, new devices are registered. */

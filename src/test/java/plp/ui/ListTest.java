@@ -75,7 +75,7 @@ class ListTest
       INSERT INTO devices (dev_id, os, created_at, updated_at) SELECT 'dev-' || substr(name, 6), 'ios', '2026', '2026' FROM users WHERE name LIKE 'User %'
       """);
     plp.update("""
-      INSERT INTO device_certs SELECT 'ab' || hex(randomblob(16)), id, '8883', '2026-01-01 10:00:00', '2036-01-01 10:00:00' FROM devices
+      INSERT INTO device_certs SELECT 'ab' || hex(randomblob(16)), id, '8883', '2026-01-01 10:00:00', '2036-01-01 10:00:00', NULL FROM devices
       """);
   }
 

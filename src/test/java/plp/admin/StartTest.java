@@ -121,7 +121,7 @@ class StartTest
   // ── Migration ─────────────────────────────────────────────────────────────
 
   @ParameterizedTest
-  @ValueSource(ints = {1, 2, 3, 4, 5, 6, 7, 8, 9})
+  @ValueSource(ints = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10})
   void migratedDatabaseIsLikeANewOne(int version) throws Exception
   {
     for (String sql : schema(version).split("(?m)^;\\s*$")) plp.update(sql);
@@ -132,7 +132,7 @@ class StartTest
     plp.update("PRAGMA user_version = " + version);
     plp.start();
 
-    assertContains(plp.log(), "Migration from version " + version + " to " + (version + 1), "Migration from version 9 to 10");
+    assertContains(plp.log(), "Migration from version " + version + " to " + (version + 1), "Migration from version 10 to 11");
     assertEquals(List.of(List.of("Anna", "anna@example.com", "0")), plp.sql("SELECT name, email, admin FROM users"));
     try (PlpAdmin fresh = PlpAdmin.started())
     {
@@ -186,7 +186,7 @@ class StartTest
 
     assertEquals(List.of(List.of("1", "B", "android", "2026-01-02"), List.of("2", "A", "win", "2026-01-03")), plp.sql("SELECT id, dev_id, os, created_at FROM devices ORDER BY id"));
     assertEquals(List.of(List.of("01", "1", "8883", "2026-01-02", "2036"), List.of("02", "2", "8883", "2026-01-03", "2036"), List.of("03", "1", "8884", "2026-01-04", "2037")),
-      plp.sql("SELECT * FROM device_certs ORDER BY serial_hex"));
+      plp.sql("SELECT serial_hex, device_id, port, issued_at, not_after FROM device_certs ORDER BY serial_hex"));
     assertEquals(List.of(), plp.sql("PRAGMA foreign_key_check"));
   }
 

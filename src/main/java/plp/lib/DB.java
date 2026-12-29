@@ -109,8 +109,17 @@ public interface DB
   /** The certificates of the blocked devices that the CA of this broker port has signed. */
   List<DeviceCertStore.Revoked> revokedDeviceCerts(String port) throws SQLException;
 
-  /** Creates the device if the device ID is not known yet. */
-  void addDeviceCert(String serialHex, String devId, String os, String port, Date notAfter) throws SQLException;
+  /** Creates the device if the device ID is not known yet. certPem: null if the certificate cannot be delivered again. */
+  void addDeviceCert(String serialHex, String devId, String os, String port, Date notAfter, String certPem) throws SQLException;
+
+  /** Those that can be delivered again, the newest first. */
+  List<DeviceCertStore.Stored> storedDeviceCerts(String devId, String port) throws SQLException;
+
+  /** After a certificate was delivered again: the system of the device and the end of the CA may have changed. */
+  void updateDeviceCert(String serialHex, String os, Date notAfter) throws SQLException;
+
+  /** False if the device has no certificate that would be delivered again. */
+  boolean renewDeviceCerts(int deviceId) throws SQLException;
 
   /** The newest first. */
   List<DeviceCertStore.Cert> deviceCerts(int deviceId) throws SQLException;

@@ -20,6 +20,7 @@ import plp.lib.SmartCardUserStore;
 import plp.service.JwtService;
 import plp.service.RestX;
 
+import java.nio.charset.StandardCharsets;
 import java.security.PublicKey;
 import java.util.*;
 import java.util.HexFormat;
@@ -208,19 +209,9 @@ public class PLPHandler
     }
 
     String os = req.get(PLPRequest.OS);
-    if (sendsPublicKey(os))
+    if (sendsPublicKey(os) || (os.equals("apple") && req.has(PLPRequest.PUBPEMB64)))
     {
-      byte[] publicKeyPem = Base64.getDecoder().decode(req.get(PLPRequest.PUBPEMB64));
-      IClientCertIssuer.CertResult cert = certIssuer.issueFromPublicKey(publicKeyPem, req.get(PLPRequest.PORT), req.get(PLPRequest.DEFAULT_MODE));
-      if (cert != null && !cert.certB64().isEmpty())
-      {
-        addToList(req, cert.serialNr(), cert.notAfter());
-        return new PLPResponse()
-          .set("serialnr", cert.serialNr())
-          .set("certb64", cert.certB64())
-          .set("valid", "1")
-          .set("ccrt", ccrt);
-      }
+      return certForPublicKey(req, IClientCertIssuer.EKU_OID_D, ccrt);
     }
     else if (os.equals("apple"))
     {
@@ -228,7 +219,7 @@ public class PLPHandler
       IClientCertIssuer.Pkcs12Result p12 = certIssuer.issuePkcs12(pwd, req.get(PLPRequest.PORT), req.get(PLPRequest.DEFAULT_MODE));
       if (p12 != null && !p12.pkcs12Hex().isEmpty())
       {
-        addToList(req, p12.serialNr(), p12.notAfter());
+        addToList(req, p12.serialNr(), p12.notAfter(), null);
         return new PLPResponse()
           .set("crt", p12.pkcs12Hex())
           .set("pwd", pwd)
@@ -260,11 +251,13 @@ public class PLPHandler
       String oidExt = req.has(PLPRequest.OID_EXT) ? req.get(PLPRequest.OID_EXT) : "0";
       String ekuOid = EKU_OID_PREFIX + oidExt;
 
+      if (req.has(PLPRequest.PUBPEMB64)) return certForPublicKey(req, ekuOid, ccrt);
+
       String pwd = newPassword();
       IClientCertIssuer.Pkcs12Result p12 = certIssuer.issuePkcs12WithEku(pwd, req.get(PLPRequest.PORT), req.get(PLPRequest.DEFAULT_MODE), ekuOid);
       if (p12 != null && !p12.pkcs12Hex().isEmpty())
       {
-        addToList(req, p12.serialNr(), p12.notAfter());
+        addToList(req, p12.serialNr(), p12.notAfter(), null);
         return new PLPResponse()
           .set("crt", p12.pkcs12Hex())
           .set("pwd", pwd)
@@ -291,19 +284,9 @@ public class PLPHandler
     }
 
     String os = req.get(PLPRequest.OS);
-    if (sendsPublicKey(os))
+    if (sendsPublicKey(os) || (os.equals("apple") && req.has(PLPRequest.PUBPEMB64)))
     {
-      byte[] publicKeyPem = Base64.getDecoder().decode(req.get(PLPRequest.PUBPEMB64));
-      IClientCertIssuer.CertResult cert = certIssuer.issueFromPublicKey(publicKeyPem, req.get(PLPRequest.PORT), req.get(PLPRequest.DEFAULT_MODE));
-      if (cert != null && !cert.certB64().isEmpty())
-      {
-        addToList(req, cert.serialNr(), cert.notAfter());
-        return new PLPResponse()
-          .set("serialnr", cert.serialNr())
-          .set("certb64", cert.certB64())
-          .set("valid", "1")
-          .set("ccrt", ccrt);
-      }
+      return certForPublicKey(req, IClientCertIssuer.EKU_OID_D, ccrt);
     }
     else if (os.equals("apple"))
     {
@@ -311,7 +294,7 @@ public class PLPHandler
       IClientCertIssuer.Pkcs12Result p12 = certIssuer.issuePkcs12(pwd, req.get(PLPRequest.PORT), req.get(PLPRequest.DEFAULT_MODE));
       if (p12 != null && !p12.pkcs12Hex().isEmpty())
       {
-        addToList(req, p12.serialNr(), p12.notAfter());
+        addToList(req, p12.serialNr(), p12.notAfter(), null);
         return new PLPResponse()
           .set("crt", p12.pkcs12Hex())
           .set("pwd", pwd)
@@ -323,17 +306,51 @@ public class PLPHandler
     return PLPResponse.invalid();
   }
 
-  /** These devices keep their private key, only the certificate is sent back. */
+  /** These devices always keep their private key, only the certificate is sent back. Mac and iOS do so if they send a public key. */
   private static boolean sendsPublicKey(String os)
   {
     DeviceOs known = DeviceOs.of(os);
     return known == DeviceOs.WINDOWS || known == DeviceOs.LINUX || known == DeviceOs.ANDROID;
   }
 
-  /** For the page Devices. */
-  private static void addToList(PLPRequest req, String serialNr, Date notAfter)
+  /** The certificate the device already has for this key, or a new one if there is none or it ends soon. */
+  private PLPResponse certForPublicKey(PLPRequest req, String ekuOid, String ccrt) throws Exception
   {
-    DeviceCertStore.getInstance().add(serialNr, req.get(PLPRequest.DEV_ID), req.get(PLPRequest.OS), req.get(PLPRequest.PORT), notAfter);
+    byte[] publicKeyPem = Base64.getDecoder().decode(req.get(PLPRequest.PUBPEMB64));
+    IClientCertIssuer.CertResult cert = storedCert(req, publicKeyPem, ekuOid);
+    if (cert != null)
+    {
+      Log.i("[validate] Certificate delivered again: " + cert.serialNr());
+      DeviceCertStore.getInstance().update(cert.serialNr(), req.get(PLPRequest.OS), cert.notAfter());
+    }
+    else
+    {
+      cert = certIssuer.issueFromPublicKey(publicKeyPem, req.get(PLPRequest.PORT), req.get(PLPRequest.DEFAULT_MODE), ekuOid);
+      if (cert == null || cert.certB64().isEmpty()) return PLPResponse.invalid();
+      addToList(req, cert.serialNr(), cert.notAfter(), new String(Base64.getDecoder().decode(cert.certB64()), StandardCharsets.US_ASCII));
+    }
+    return new PLPResponse()
+      .set("serialnr", cert.serialNr())
+      .set("certb64", cert.certB64())
+      .set("valid", "1")
+      .set("ccrt", ccrt);
+  }
+
+  /** Null if there is none that can be delivered again. */
+  private IClientCertIssuer.CertResult storedCert(PLPRequest req, byte[] publicKeyPem, String ekuOid) throws Exception
+  {
+    for (DeviceCertStore.Stored s : DeviceCertStore.getInstance().stored(req.get(PLPRequest.DEV_ID), req.get(PLPRequest.PORT)))
+    {
+      IClientCertIssuer.CertResult cert = certIssuer.reuse(s.serialHex(), s.certPem(), publicKeyPem, req.get(PLPRequest.PORT), req.get(PLPRequest.DEFAULT_MODE), ekuOid);
+      if (cert != null) return cert;
+    }
+    return null;
+  }
+
+  /** For the page Devices. certPem: see DeviceCertStore.add(). */
+  private static void addToList(PLPRequest req, String serialNr, Date notAfter, String certPem)
+  {
+    DeviceCertStore.getInstance().add(serialNr, req.get(PLPRequest.DEV_ID), req.get(PLPRequest.OS), req.get(PLPRequest.PORT), notAfter, certPem);
   }
 
   private static String newPassword()

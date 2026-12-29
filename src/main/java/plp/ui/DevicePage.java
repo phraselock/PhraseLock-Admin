@@ -57,6 +57,7 @@ public class DevicePage
           Page.groupTitle(DEVICE_ACCESS.of()),
           access(selected, crl),
           Page.groupTitle(CERTIFICATES.of()),
+          iff(!selected.isBlocked(), renewal(selected, certs)),
           div().withId("certificate-list").withClass("group").with(each(certs, c -> CertificatePage.deviceRow(c, selected.isBlocked())))
         )
       )
@@ -77,6 +78,17 @@ public class DevicePage
           d.isBlocked() ? button(DEVICE_UNBLOCK.of()).withType("submit").withClass("button small")
             : button(DEVICE_BLOCK.of()).withType("submit").withClass("button small danger")
                 .attr("data-confirm", DEVICE_BLOCK_QUESTION.of(title(d)))))));
+  }
+
+  /** Which certificate the device gets at its next request, and the button for a new one. */
+  private static DomContent renewal(DeviceStore.Device d, List<DeviceCertStore.Cert> certs)
+  {
+    boolean stored = certs.stream().anyMatch(DeviceCertStore.Cert::stored);
+    return div().withId("renewal").withClass("group").with(
+      div().withClass("row certificate").with(Page.rowStart("certificate", DEVICE_NEXT_REQUEST.of(), span((stored ? DEVICE_CERT_AGAIN : DEVICE_CERT_NEW).of())))
+        .with(iff(stored, span().withClass("actions").with(form().withMethod("post").withAction(Paths.DEVICE_RENEW).with(
+          Page.hidden("id", String.valueOf(d.id())),
+          button(DEVICE_RENEW.of()).withType("submit").withClass("button small"))))));
   }
 
   /** The name, or the start of the device ID. */

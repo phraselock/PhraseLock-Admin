@@ -40,6 +40,14 @@ public class DeviceHandler
 
     config.routes.post(Paths.DEVICE_BLOCK,   ctx -> setBlocked(ctx, true));
     config.routes.post(Paths.DEVICE_UNBLOCK, ctx -> setBlocked(ctx, false));
+
+    config.routes.post(Paths.DEVICE_RENEW, ctx ->
+    {
+      int     id = UserHandler.intParam(ctx.formParam("id"));
+      boolean ok = DeviceCertStore.getInstance().renew(id);
+      Log.i("[DeviceHandler] New certificate with the next request: id=" + id + (ok ? "" : " NOT changed"));
+      UserHandler.redirect(ctx, PAGE, id, ok ? null : ErrorCode.FAILED);
+    });
   }
 
   private static void setBlocked(Context ctx, boolean blocked)

@@ -1,8 +1,11 @@
 package plp.support;
 
+import org.bouncycastle.asn1.ASN1ObjectIdentifier;
 import org.bouncycastle.asn1.x500.X500Name;
 import org.bouncycastle.asn1.x509.BasicConstraints;
+import org.bouncycastle.asn1.x509.ExtendedKeyUsage;
 import org.bouncycastle.asn1.x509.Extension;
+import org.bouncycastle.asn1.x509.KeyPurposeId;
 import org.bouncycastle.asn1.x509.KeyUsage;
 import org.bouncycastle.cert.X509CertificateHolder;
 import org.bouncycastle.cert.jcajce.JcaX509v3CertificateBuilder;
@@ -57,6 +60,17 @@ public final class TestCa
     builder.addExtension(Extension.keyUsage, true, new KeyUsage(KeyUsage.keyCertSign | KeyUsage.cRLSign));
     String algorithm = issuerKeys.getPrivate().getAlgorithm().equals("RSA") ? "SHA256withRSA" : "SHA256withECDSA";
     return builder.build(new JcaContentSignerBuilder(algorithm).build(issuerKeys.getPrivate()));
+  }
+
+  /** Certificate of a device. purpose: OID of PhraseLock. */
+  public static X509CertificateHolder deviceCertificate(PublicKey key, String purpose, String issuer, KeyPair issuerKeys, Duration validity) throws Exception
+  {
+    Instant now = Instant.now();
+    var builder = new JcaX509v3CertificateBuilder(new X500Name("CN=" + issuer), BigInteger.TWO, Date.from(now),
+      Date.from(now.plus(validity)), new X500Name("CN=device"), key);
+    builder.addExtension(Extension.extendedKeyUsage, false,
+      new ExtendedKeyUsage(new KeyPurposeId[]{KeyPurposeId.id_kp_clientAuth, KeyPurposeId.getInstance(new ASN1ObjectIdentifier(purpose))}));
+    return builder.build(new JcaContentSignerBuilder("SHA256withECDSA").build(issuerKeys.getPrivate()));
   }
 
   /** Writes certificates or keys as PEM. */

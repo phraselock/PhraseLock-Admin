@@ -38,10 +38,21 @@ public record CaKeyStore(X509Certificate certificate, PrivateKey privateKey)
 
   public static CaKeyStore loadForPort(String caDirectory, String port) throws IOException, CertificateException
   {
-    String start = java.nio.file.Files.exists(java.nio.file.Path.of(caDirectory, INTERMEDIATE_START + MQTT_NAME + port + CERTIFICATE_END))
-      ? INTERMEDIATE_START : SINGLE_START;
+    String start = startForPort(caDirectory, port);
     return load(java.nio.file.Path.of(caDirectory, start + MQTT_NAME + port + CERTIFICATE_END),
       java.nio.file.Path.of(caDirectory, start + MQTT_NAME + port + KEY_END));
+  }
+
+  /** Only the certificate, the private key is not needed for it. */
+  static X509Certificate certificateForPort(String caDirectory, String port) throws IOException, CertificateException
+  {
+    return readCertificate(java.nio.file.Path.of(caDirectory, startForPort(caDirectory, port) + MQTT_NAME + port + CERTIFICATE_END).toString());
+  }
+
+  private static String startForPort(String caDirectory, String port)
+  {
+    return java.nio.file.Files.exists(java.nio.file.Path.of(caDirectory, INTERMEDIATE_START + MQTT_NAME + port + CERTIFICATE_END))
+      ? INTERMEDIATE_START : SINGLE_START;
   }
 
   /** With the key that was entered on the page Certificate Authorities, otherwise the one from the file. */
