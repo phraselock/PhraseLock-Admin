@@ -343,6 +343,9 @@ status 200, `valid` tells the difference.
 | `clientcertand` | Android | no |
 | `smartcard` | iOS, Android | no |
 
+`GET /api/mqtt/v1/validate/domain` is not for devices: plp-core calls it, without a client certificate, while plp-admin requests its licence
+token (page **Licence**). It returns the challenge of this request and otherwise 404. Like `clientcertios` it needs a `location` of its own in nginx.
+
 | Field | Content |
 |---|---|
 | `devId`, `qrc` | pairing data, always required |

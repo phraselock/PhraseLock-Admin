@@ -18,8 +18,7 @@ You can run the installer again at any time, your previous answers are offered a
 **Have ready:**
 - the MQTT user name and password of your broker (on a PhraseLock-Bridge server they are in
   `/opt/phraselock/credentials.txt`),
-- the master password of your KeePass file, if you use one of your own,
-- optionally a plp-core JWT (it can wait, see below).
+- the master password of your KeePass file, if you use one of your own.
 
 | Question | What it is | Your answer |
 |---|---|---|
@@ -29,7 +28,7 @@ You can run the installer again at any time, your previous answers are offered a
 | Jetty max threads | Size of the thread pool. | **Enter** (10). |
 | Enable KeePass integration? | Serves credentials from a KeePass file. | **Yes** if you use KeePass, otherwise No. |
 | Enable the FIDO2 login? | Register and sign in with a passkey under `/webauthn/`. | **Yes** if you use it, otherwise No. |
-| plp-core JWT | The license token of your installation. | **Paste it, or leave it empty.** Empty is fine for now: the certificate API refuses requests until you set `pl.core.jwt` later (see below). |
+| Licence token (plp-core JWT) | Assigns your installation to your organisation. | **Leave it empty** for a new installation, you request it afterwards (see below). |
 | MQTT broker URL | Your mosquitto. | **Enter** (`ssl://localhost:8883`), or the address of your broker. |
 | MQTT user name / password | Login at the broker. | **The values from your broker** (see "Have ready"). |
 | mTLS client key / certificate | The service's own client certificate for the broker. | **Enter.** The defaults point to the PhraseLock-Bridge PKI. |
@@ -40,8 +39,18 @@ You can run the installer again at any time, your previous answers are offered a
 **At the end** the installer shows the **admin token** once. Write it down; it is also in
 `/opt/phraselock/admin/admin-setup.txt` (root only). You need it for the admin UI.
 
-**Without a JWT:** request one from PhraseLock, enter it as `pl.core.jwt` in
-`/opt/phraselock/admin/application.properties` and run `systemctl restart plp-admin`, or run the installer again.
+**Then request the licence token** (free of charge); without it no device gets a certificate:
+
+1. Open the page **Licence** (`https://<your domain>/admin/licence`), enter organisation, email and the domain of the server, **Request token**.
+2. Copy the three lines shown (`pl.core.jwt`, `pl.core.jwt.ec.pub.x` and `.y`) and put them in place of the lines with the same names under
+   **Configuration → Application**.
+3. `systemctl restart plp-admin`
+
+For a domain that is registered already the organisation can stay empty. The overview warns 60 days before the token ends; request a new one in the same way.
+
+PhraseLock checks that the domain belongs to your server and calls `https://<your domain>/api/mqtt/v1/validate/domain`. The web server must forward
+this address to plp-admin **without asking for a client certificate**. PhraseLock-Bridge up to v0.4.0 answers with 403: run its installer again, or copy
+the `location` from its [phraselock.conf](https://github.com/phraselock/PhraseLock-Bridge/blob/main/PLPServer/etc/nginx/sites-available/phraselock.conf).
 
 ---
 
@@ -52,7 +61,7 @@ curl -sSL https://raw.githubusercontent.com/phraselock/PhraseLock-Admin/main/ins
 ```
 
 Needs root (or sudo). The installer downloads the JAR of the latest GitHub release, asks for the settings with
-`whiptail` (port, allowed IPs, KeePass, FIDO2 login, plp-core JWT, MQTT) and installs a systemd service.
+`whiptail` (port, allowed IPs, KeePass, FIDO2 login, licence token, MQTT) and installs a systemd service.
 Run it again to update: existing settings are offered as defaults, the admin token and the ECC key pair are kept.
 `uninstall.sh` (download it by hand, there is deliberately no one-liner) removes service and files.
 
@@ -83,8 +92,8 @@ year. **Issue new certificate** on the page **Devices** has the next request ans
   installer finds them running or enabled it offers to stop and disable them (`systemctl stop` / `disable`).
   Nothing is deleted. An old nginx include `plp-backend.conf` becomes `plp-admin.conf`: the old file is
   renamed to `plp-backend.orig_con_f` (kept, not included by nginx) and the installer writes the new one.
-- **plp-core JWT** is optional in the dialog. Without one the certificate API refuses requests until
-  `pl.core.jwt` is set in `application.properties` (restart the service afterwards).
+- **Licence token (plp-core JWT)** is optional in the dialog. Without one the certificate API refuses requests until
+  it is requested on the page **Licence** and set in `application.properties` (restart the service afterwards).
 - **Ownership:** files you copy into `/opt/phraselock/admin` as root must be given to the service user again
   (`chown phraselock:phraselock`), otherwise the service stops with an `AccessDeniedException`.
 - The SmartCard CA (`certs/CA/smartcard`) is not set up by the installer.

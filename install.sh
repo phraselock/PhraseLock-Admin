@@ -270,28 +270,25 @@ fi
 E_SIGNCOUNT="${E_SIGNCOUNT:-true}"
 
 # ---------------------------------------------------------------------------
-# Dialog: plp-core JWT. Optional: without one the certificate API refuses
-# requests until a JWT is set.
+# Dialog: plp-core JWT (licence token). Normally empty for a new installation: it is
+# requested afterwards in the admin UI, page Licence.
 # ---------------------------------------------------------------------------
 if ! PL_CORE_JWT=$("$DIALOG" --title "$TITLE (plp-core)" \
-    --inputbox "plp-core JWT (leave empty if you do not have one yet):" 10 78 "$E_JWT" \
+    --inputbox "Licence token (plp-core JWT).
+
+New installation: leave it empty. You request it afterwards in the admin UI, page Licence." 12 78 "$E_JWT" \
     3>&1 1>&2 2>&3); then echo "Aborted." >&2; exit 1; fi
 PL_CORE_JWT=$(strip_cr "$PL_CORE_JWT")
 
 JWT_STATUS="plp-core JWT set."
 if [[ -z "$PL_CORE_JWT" ]]; then
-  JWT_STATUS="WARNING: no plp-core JWT set. A JWT must be requested from PhraseLock; until then
-  the certificate API (/api/mqtt/v1/validate/*) refuses requests. Enter it later as
-  pl.core.jwt in ${APP_PROPS} (then restart plp-admin) or re-run this installer."
+  JWT_STATUS="ACTION REQUIRED: no licence token yet, devices get no certificates. Request it, free of
+  charge, in the admin UI: https://<your domain>/admin/licence"
   "$DIALOG" --title "$TITLE (plp-core)" --msgbox \
-"No plp-core JWT entered.
+"No licence token yet: devices get no certificates.
 
-A JWT must be requested from PhraseLock. Until one is
-set, the certificate API refuses requests.
-
-Enter it later as pl.core.jwt in
-  ${APP_PROPS}
-and restart plp-admin, or re-run this installer." 16 62
+After the installation, open the admin UI, page
+Licence, and request it there. It is free." 12 62
 fi
 
 # ---------------------------------------------------------------------------
@@ -491,7 +488,8 @@ bes.keepass.enabled=${KEEPASS_ENABLED}
 # CA files used to sign client certificates (ca.intermediate.mqtt_<port>.pem / .key).
 ca.directory=./certs/CA/service
 
-# plp-core: JWT of this installation (request one from PhraseLock if empty).
+# plp-core: licence token of this installation. Request it in the admin UI, page Licence: it shows this line and the
+# two with the public key that belongs to it (pl.core.jwt.ec.pub.x and .y).
 pl.core.jwt=${PL_CORE_JWT}
 
 # Language of the admin UI: en, de, or the language of a file text_<language>.properties next to the JAR.
