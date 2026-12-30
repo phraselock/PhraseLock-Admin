@@ -185,6 +185,23 @@ public class AppConfig
     return Boolean.parseBoolean(PROPS.getProperty(ConfigKeys.ADMIN_LOGIN_TOKEN, ConfigKeys.DEFAULT_ADMIN_LOGIN_TOKEN).trim());
   }
 
+  /** true: the admin UI is open only for browsers with a client certificate, see LoginHandler. */
+  public static boolean isClientCertificateRequired()
+  {
+    return isClientCertificateRequired(PROPS);
+  }
+
+  public static boolean isClientCertificateRequired(Properties application)
+  {
+    return Boolean.parseBoolean(application.getProperty(ConfigKeys.ADMIN_CLIENT_CERTIFICATE, ConfigKeys.DEFAULT_ADMIN_CLIENT_CERTIFICATE).trim());
+  }
+
+  /** The client certificate for the API that was created during the installation; empty: no download in the admin UI. */
+  public static String p12File()
+  {
+    return PROPS.getProperty(ConfigKeys.API_P12_FILE, "").trim();
+  }
+
   public static boolean isKeePassEnabled()
   {
     return Boolean.parseBoolean(PROPS.getProperty(ConfigKeys.BES_KEEPASS_ENABLED, ConfigKeys.DEFAULT_BES_KEEPASS_ENABLED));

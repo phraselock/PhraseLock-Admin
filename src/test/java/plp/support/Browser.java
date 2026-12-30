@@ -79,6 +79,13 @@ public final class Browser
       .POST(HttpRequest.BodyPublishers.ofString(encode(fields))));
   }
 
+  /** The same through the web server, without a client certificate. */
+  public Response postFromInternet(String path, Object... fields)
+  {
+    return send(request(path).header("Content-Type", "application/x-www-form-urlencoded").header("X-Forwarded-For", "192.0.2.1")
+      .POST(HttpRequest.BodyPublishers.ofString(encode(fields))));
+  }
+
   public Response postJson(String path, JSONObject json)
   {
     return send(request(path).header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(json.toString())));

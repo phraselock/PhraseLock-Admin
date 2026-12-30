@@ -29,6 +29,10 @@ class LoginTest
   private static final String FIDO_BUTTON = "id=\"login-fido\"";
   private static final String TOKEN_FIELD = "name=\"token\"";
 
+  /** Headers that nginx adds. */
+  private static final String[] FROM_INTERNET    = {"X-Forwarded-For", "192.0.2.1", "X-Client-Verify", "NONE"};
+  private static final String[] WITH_CERTIFICATE = {"X-Forwarded-For", "192.0.2.1", "X-Client-Verify", "SUCCESS"};
+
   private static PlpAdmin plp;
 
   @BeforeAll
@@ -200,7 +204,38 @@ class LoginTest
       Browser b = open.browser();
       assertTrue(b.isSignedIn());
       assertContainsNot(b.get(Paths.USER).body(), "Sign out");
+
+      // through the web server: not for everybody on the internet
+      assertEquals(Paths.LOGIN, b.get(Paths.USER, FROM_INTERNET).location());
+      assertContains(b.get(Paths.LOGIN, FROM_INTERNET).body(), "Set admin.token");
+      assertEquals(200, b.get(Paths.USER, WITH_CERTIFICATE).status());
     }
+  }
+
+  @Test
+  void clientCertificateCanBeRequired() throws Exception
+  {
+    try (PlpAdmin strict = PlpAdmin.started(setting(ConfigKeys.ADMIN_CLIENT_CERTIFICATE, true)))
+    {
+      Browser b = strict.admin();
+      for (String page : new String[] {Paths.USER, Paths.LOGIN, withToken(TOKEN)})
+      {
+        Browser.Response r = b.get(page, FROM_INTERNET);
+        assertEquals(403, r.status(), page);
+        assertContains(r.body(), "client certificate");
+      }
+      assertEquals(403, b.get(Paths.USER, "X-Forwarded-For", "192.0.2.1", "X-Client-Verify", "FAILED:expired").status());
+      assertEquals(200, b.get(Paths.USER, WITH_CERTIFICATE).status());
+      assertEquals(Paths.LOGIN, strict.browser().get(Paths.USER, WITH_CERTIFICATE).location(), "the certificate does not replace the login");
+      assertTrue(b.isSignedIn(), "on the server itself");
+    }
+  }
+
+  @Test
+  void clientCertificateIsNotRequiredByDefault()
+  {
+    assertEquals(200, plp.admin().get(Paths.USER, FROM_INTERNET).status());
+    assertEquals(Paths.LOGIN, plp.browser().get(Paths.USER, FROM_INTERNET).location());
   }
 
   @Test

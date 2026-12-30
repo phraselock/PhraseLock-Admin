@@ -27,6 +27,11 @@ public class LoginHandler
   private static final String SESSION_COOKIE = "plp_admin_session";
   private static final String FIELD_TOKEN    = "token";
 
+  /** Set by the web server in front of plp-admin, also if the browser has sent them itself. */
+  private static final String HEADER_FORWARDED_FOR = "X-Forwarded-For";
+  private static final String HEADER_CLIENT_VERIFY = "X-Client-Verify";
+  private static final String CLIENT_VERIFIED      = "SUCCESS";
+
   public void registerRoutes(JavalinConfig config)
   {
     config.routes.get(Paths.LOGIN, ctx ->
@@ -83,6 +88,12 @@ public class LoginHandler
   public static void check(Context ctx)
   {
     String path = ctx.path();
+    if (AppConfig.isClientCertificateRequired() && !isLocalOrWithCertificate(ctx))
+    {
+      ctx.status(HttpStatus.FORBIDDEN).result(Text.LOGIN_NEEDS_CERTIFICATE.of());
+      ctx.skipRemainingHandlers();
+      return;
+    }
     if (path.equals(Paths.LOGIN) || path.equals(Paths.LOGIN_OPTIONS) || path.equals(Paths.LOGIN_VERIFY)) return;
     if (isSignedIn(ctx))
     {
@@ -115,7 +126,22 @@ public class LoginHandler
     ctx.skipRemainingHandlers();
   }
 
-  /** Without a token and without an administrator's key there is nothing to sign in with: the admin UI is open. */
+  /** The web server has checked the client certificate of the browser. */
+  public static boolean hasClientCertificate(Context ctx)
+  {
+    return CLIENT_VERIFIED.equals(ctx.header(HEADER_CLIENT_VERIFY));
+  }
+
+  /** Local: the request did not come through the web server but from this computer, for example through an SSH tunnel. */
+  public static boolean isLocalOrWithCertificate(Context ctx)
+  {
+    return ctx.header(HEADER_FORWARDED_FOR) == null || hasClientCertificate(ctx);
+  }
+
+  /**
+   * Without a token and without an administrator's key there is nothing to sign in with: the admin UI is open, but only on this
+   * computer and with a client certificate, never for everybody on the internet.
+   */
   public static boolean isLoginRequired()
   {
     return !AppConfig.adminToken().isEmpty() || AdminSessionDao.hasAdminKey();
@@ -123,7 +149,7 @@ public class LoginHandler
 
   private static boolean isSignedIn(Context ctx)
   {
-    if (!isLoginRequired()) return true;
+    if (!isLoginRequired()) return isLocalOrWithCertificate(ctx);
     AdminSessionDao.Session session = AdminSessionDao.find(ctx.cookie(SESSION_COOKIE));
     return session != null && (session.userId() != null || isTokenAllowed());
   }

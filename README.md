@@ -36,14 +36,17 @@ You can run the installer again at any time, your previous answers are offered a
 | Service UUID | Identifies your server in the QR codes of the mobile app. | **Enter** (a random one is suggested, keep it). |
 
 **At the end** the installer shows the **admin token** once. Write it down; it is also in
-`/opt/phraselock/admin/admin-setup.txt` (root only). You need it for the admin UI.
+`/opt/phraselock/admin/admin-setup.txt` (root and the service only). You need it for the admin UI.
+
+**Then continue in the browser:** `https://<your domain>/admin/setup` shows what is still to be done, offers the client certificate
+(`.p12`) for download, restarts plp-admin and shows `admin-setup.txt` (without the token).
 
 **Then request the licence token** (free of charge); without it no device gets a certificate:
 
 1. Open the page **Licence** (`https://<your domain>/admin/licence`), enter organisation, email and the domain of the server, **Request token**.
 2. Copy the three lines shown (`pl.core.jwt`, `pl.core.jwt.ec.pub.x` and `.y`) and put them in place of the lines with the same names under
    **Configuration → Application**.
-3. `systemctl restart plp-admin`
+3. Page **Setup** → **Restart plp-admin**.
 
 For a domain that is registered already the organisation can stay empty. The overview warns 60 days before the token ends; request a new one in the same way.
 
@@ -68,11 +71,13 @@ Run it again to update: existing settings are offered as defaults, the admin tok
 |---|---|
 | JAR, config, databases, certs | `/opt/phraselock/admin` (owner `phraselock`; the service writes the SQLite database and the CRL there) |
 | Service | `plp-admin` (user `phraselock`), log `/var/log/plp-admin.log` |
-| nginx | `/etc/nginx/phraselock.d/plp-admin.conf` (`/admin/` to the plp-admin port, client certificate required) |
+| nginx | `/etc/nginx/phraselock.d/plp-admin.conf` (`/admin/` to the plp-admin port; whether a client certificate is required is decided by plp-admin, see [Login](#login-to-the-admin-ui)) |
 | nginx, FIDO2 login | `/etc/nginx/phraselock.d/plp-webauthn.conf` (`/webauthn/`, public) |
 | MQTT CA for issuing client certificates, certificate of the API CA | symlinks in `certs/CA/service` to `/opt/phraselock/pki-scripts` (PhraseLock-Bridge) |
 | Restart of Mosquitto from the page **Devices** | plp-admin creates `/opt/phraselock/admin/restart-mosquitto.request` (`mosquitto.restart.file` in `mqtt.properties`), `plp-mosquitto-restart.path` sees it and runs `/opt/phraselock/restart-mosquitto.sh` as root. Only if Mosquitto runs on the same server. |
-| Summary of the installation | `/opt/phraselock/admin/admin-setup.txt` (root only) |
+| Client certificate (`.p12`) for the API | `/opt/phraselock/pki-scripts/clients-api/<domain>/<domain>.p12` (PhraseLock-Bridge), named by `api.p12.file` in `application.properties`; plp-admin may read it (group `phraselock`) and offers it for download on the pages **Setup** and **Client Certificates** |
+| Restart of plp-admin from the page **Setup** | plp-admin ends with an error code, systemd starts it again (`Restart=on-failure`). Only with `Environment=PLP_ADMIN_RESTART=true` in `plp-admin.service`, otherwise the page shows the command. |
+| Summary of the installation | `/opt/phraselock/admin/admin-setup.txt` (root and the service), also on the page **Setup** |
 | Public keys of the phones (KeePass sync) | the database; listed and deleted under `/admin/keepass-device` |
 
 All certificates of an installation, who signs and checks them and how long they are valid:
@@ -223,7 +228,7 @@ The FIDO2 server is part of plp-admin.
   also works on `login.company.com`. Set it before the first key is registered: keys of another domain no longer work.
   Do not use a domain that you share with others.
 - **nginx** (without the installer): `/webauthn/` is public, but must point to `/webauthn/` of plp-admin and never to
-  `/`, otherwise `/admin/` would be reachable without the client certificate.
+  `/`, otherwise `/admin/` would be reachable below it, past the settings for `/admin/`.
 
 ```nginx
 location /webauthn/ {
@@ -241,7 +246,13 @@ location /webauthn/ {
 ## Login to the admin UI
 
 `/admin/login` accepts the FIDO key of an administrator or the admin token (`admin.token`). A session lasts 8 hours,
-**Sign out** ends it earlier. nginx still asks for the client certificate first.
+**Sign out** ends it earlier. The login page can be reached from the internet: after the setup, use FIDO keys and switch the token off.
+
+**Client certificate as an additional condition:** `admin.client.certificate=true` in `application.properties`, then restart. Browsers without
+the `.p12` certificate then get only an error. It is off after a new installation, so that the setup works in every browser. The page
+**Application** refuses to save `true` in a browser without a certificate. nginx checks the certificate and passes the result on in
+`X-Client-Verify`; a web server of your own must always set this header and `X-Forwarded-For` itself. Without a web server in between
+(`localhost`, SSH tunnel) no certificate is asked for. Way back without one: set `false` on the server and restart.
 
 **Set up the login with a FIDO key:**
 
@@ -259,8 +270,8 @@ location /webauthn/ {
 - Archiving a person or removing the administrator ends their sessions of the admin UI at once.
 - `/admin/config?token=…` (or another page, or `/admin/login?token=…`) signs in and opens the page without the token in the address, only with `admin.login.token=true`. This one call is
   still in the history of the browser and in the log of nginx; the login page avoids that.
-- With an empty `admin.token` and without an administrator's key the admin UI is open to everybody with a client
-  certificate.
+- With an empty `admin.token` and without an administrator's key the admin UI is open without a login, but only on the server itself
+  (`localhost`) and for browsers with a client certificate.
 
 ## Users
 

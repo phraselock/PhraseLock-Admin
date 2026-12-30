@@ -16,9 +16,11 @@ public final class ConfigKeys
   public static final String SERVER_ALLOWED_IPS       = "server.allowedIps";
   public static final String ADMIN_TOKEN              = "admin.token";
   public static final String ADMIN_LOGIN_TOKEN        = "admin.login.token";
+  public static final String ADMIN_CLIENT_CERTIFICATE = "admin.client.certificate";
   public static final String JETTY_MIN_THREADS        = "jetty.minThreads";
   public static final String JETTY_MAX_THREADS        = "jetty.maxThreads";
   public static final String CA_DIRECTORY             = "ca.directory";
+  public static final String API_P12_FILE             = "api.p12.file";
   public static final String PL_CORE_URL              = "pl.core.url";
   public static final String PL_CORE_JWT              = "pl.core.jwt";
   public static final String PL_CORE_JWT_EC_PUB_X     = "pl.core.jwt.ec.pub.x";
@@ -72,6 +74,7 @@ public final class ConfigKeys
   public static final String DEFAULT_SERVER_PORT                      = "7070";
   public static final String DEFAULT_SERVER_ALLOWED_IPS               = "127.0.0.1,::1,[0:0:0:0:0:0:0:1]";
   public static final String DEFAULT_ADMIN_LOGIN_TOKEN                = "true";
+  public static final String DEFAULT_ADMIN_CLIENT_CERTIFICATE         = "false";
   public static final String DEFAULT_UI_LANGUAGE                      = "en";
   public static final String DEFAULT_JETTY_MIN_THREADS                = "2";
   public static final String DEFAULT_JETTY_MAX_THREADS                = "10";

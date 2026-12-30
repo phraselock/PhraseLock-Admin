@@ -1,5 +1,6 @@
 package plp.ui;
 
+import j2html.tags.DomContent;
 import plp.config.Paths;
 import plp.service.CoreLicence;
 
@@ -12,7 +13,8 @@ public class ConfigPage
 {
   // ── Hub ──────────────────────────────────────────────────────────────────
 
-  public static String renderHub(Visitor visitor, CoreLicence.Info licence)
+  /** openSteps: see Setup.open(). */
+  public static String renderHub(Visitor visitor, CoreLicence.Info licence, int openSteps)
   {
     return Page.render(visitor, OVERVIEW.of(), Paths.CONFIG,
       text(OVERVIEW_EXPLAIN.of()), null,
@@ -42,6 +44,8 @@ public class ConfigPage
         section(
           Page.groupTitle(CONFIGURATION.of()),
           div().withClass("group").with(
+            Page.linkRow(Paths.SETUP, "check", SETUP.of(),
+              OVERVIEW_SETUP.of(), openSteps == 0 ? "" : SETUP_OPEN.of(openSteps)),
             Page.linkRow(Paths.LICENCE, "seal-check", LICENCE.of(),
               OVERVIEW_LICENCE.of()),
             Page.linkRow(Paths.APPLICATION_CONFIG, "sliders-horizontal", APPLICATION.of(),
@@ -56,6 +60,12 @@ public class ConfigPage
         )
       )
     );
+  }
+
+  /** Most settings need it. */
+  static DomContent restartLink()
+  {
+    return Page.textWith(CONFIG_RESTART, a(SETUP.of()).withHref(Paths.SETUP + "#restart").withClass("link"));
   }
 
   // ── Editor ───────────────────────────────────────────────────────────────
@@ -77,7 +87,7 @@ public class ConfigPage
         text(exists ? "" : " " + CONFIG_FILE_NEW.of())), "editor.js",
 
       saved && warnings.isEmpty()
-        ? div(Icon.of("check"), span(CONFIG_SAVED.of())).withClass("note ok")
+        ? div(Icon.of("check"), span(text(CONFIG_SAVED.of() + " "), restartLink())).withClass("note ok")
         : text(""),
 
       !warnings.isEmpty()
@@ -85,7 +95,8 @@ public class ConfigPage
             Icon.of("warning"),
             div(
               b((saved ? CONFIG_SAVED_WARNINGS : CONFIG_WARNINGS).of()),
-              ul(each(warnings, w -> li(w)))
+              ul(each(warnings, w -> li(w))),
+              saved ? restartLink() : text("")
             ))
         : text(""),
 

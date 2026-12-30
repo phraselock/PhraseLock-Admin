@@ -45,6 +45,11 @@ public final class RevocationList
     return !fileName(mqtt).isEmpty();
   }
 
+  public static boolean isWritten(Properties mqtt)
+  {
+    return isConfigured(mqtt) && Files.exists(Path.of(fileName(mqtt)));
+  }
+
   private static String fileName(Properties mqtt)
   {
     return mqtt.getProperty(ConfigKeys.MQTT_CRL_FILE, "").trim();

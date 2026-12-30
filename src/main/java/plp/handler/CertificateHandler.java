@@ -8,6 +8,7 @@ import plp.config.Paths;
 import plp.crypto.CaKeyStore;
 import plp.crypto.CertificateFile;
 import plp.crypto.ClientCert;
+import plp.service.Setup;
 import plp.ui.CertificatePage;
 import plp.ui.ErrorCode;
 import plp.ui.Page;
@@ -23,7 +24,7 @@ public class CertificateHandler
     config.routes.get(Paths.CERTIFICATE, ctx ->
     {
       ctx.contentType(Page.CONTENT_TYPE);
-      ctx.result(CertificatePage.render(LoginHandler.visitor(ctx), CertificateFile.authorities(), ErrorCode.of(ctx.queryParam(Paths.PARAM_ERROR))));
+      ctx.result(CertificatePage.render(LoginHandler.visitor(ctx), CertificateFile.authorities(), Setup.p12() != null, ErrorCode.of(ctx.queryParam(Paths.PARAM_ERROR))));
     });
 
     // Nothing is stored: a lost .p12 is replaced by a new one
@@ -43,10 +44,7 @@ public class CertificateHandler
         String file = name.replaceAll(NOT_IN_FILE_NAMES, "_") + ".p12";
         byte[] p12  = ClientCert.issueApiPkcs12(new CaKeyStore(api.certificates().get(0), key), api.certificates(), name, password);
         Log.i("[CertificateHandler] API client certificate created: " + file);
-        ctx.contentType("application/x-pkcs12");
-        ctx.header("Content-Disposition", "attachment; filename=\"" + file + "\"");
-        ctx.header("Cache-Control", "no-store");
-        ctx.result(p12);
+        sendP12(ctx, file, p12);
       }
       catch (Exception e)
       {
@@ -54,6 +52,15 @@ public class CertificateHandler
         back(ctx, ErrorCode.P12_FAILED);
       }
     });
+  }
+
+  /** The browser saves it as a file and keeps no copy. */
+  static void sendP12(Context ctx, String fileName, byte[] p12)
+  {
+    ctx.contentType("application/x-pkcs12");
+    ctx.header("Content-Disposition", "attachment; filename=\"" + fileName + "\"");
+    ctx.header("Cache-Control", "no-store");
+    ctx.result(p12);
   }
 
   private static String param(Context ctx, String name)

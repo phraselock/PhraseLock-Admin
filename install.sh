@@ -169,6 +169,8 @@ E_SIGNCOUNT=""
 E_KEEPASS_ENABLED="true"
 E_JWT=""
 E_CORE_URL="https://phraselock.net"
+E_CLIENT_CERT="false"
+E_P12_FILE=""
 E_CORE_PUB_X=""
 E_CORE_PUB_Y=""
 
@@ -183,6 +185,12 @@ E_KP_FILE="${INSTALL_DIR}/keepass-phraselock.kdbx"
 E_KP_PASS=""
 E_KP_UUID="$(cat /proc/sys/kernel/random/uuid 2>/dev/null || echo "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx")"
 
+# Earlier versions had nginx check the client certificate for /admin/. Where this is still
+# in use, plp-admin checks it from now on.
+if grep -qE '^[[:space:]]*if[[:space:]]*\(\$ssl_client_verify' /etc/nginx/phraselock.d/plp-admin.conf 2>/dev/null; then
+  E_CLIENT_CERT="true"
+fi
+
 if [[ -f "$APP_PROPS" ]]; then
   E_PORT=$(_get server.port "$APP_PROPS" "$E_PORT")
   E_IPS=$(_get server.allowedIps "$APP_PROPS" "$E_IPS")
@@ -190,6 +198,9 @@ if [[ -f "$APP_PROPS" ]]; then
   E_MAX_THREADS=$(_get jetty.maxThreads "$APP_PROPS" "$E_MAX_THREADS")
   E_ADMIN_TOKEN=$(_get admin.token "$APP_PROPS" "")
   E_LOGIN_TOKEN=$(_get admin.login.token "$APP_PROPS" "true")
+  OLD_CLIENT_CERT=$(_get admin.client.certificate "$APP_PROPS" "")
+  E_CLIENT_CERT="${OLD_CLIENT_CERT:-$E_CLIENT_CERT}"
+  E_P12_FILE=$(_get api.p12.file "$APP_PROPS" "")
   E_DB_FILE=$(_get db.file "$APP_PROPS" "")
   E_WEBAUTHN=$(_get webauthn.enabled "$APP_PROPS" "true")
   E_SIGNCOUNT=$(_get webauthn.signcount.check "$APP_PROPS" "")
@@ -453,6 +464,23 @@ else
   CA_STATUS="WARNING: no CA keys linked — certificate issuance will not work yet."
 fi
 
+# Client certificate for the API: the .p12 that PLPServer has created, <domain>/<domain>.p12.
+# plp-admin may read it, so that it can be downloaded in the admin UI. It is protected by its password.
+if [[ -z "$E_P12_FILE" ]]; then
+  for F in "${PKI_BASE}"/clients-api/*/*.p12; do
+    [[ -f "$F" && "$(basename "$F" .p12)" == "$(basename "$(dirname "$F")")" ]] || continue
+    E_P12_FILE="$F"
+    break
+  done
+fi
+if [[ -f "$E_P12_FILE" ]]; then
+  chgrp "$SERVICE_USER" "$E_P12_FILE"
+  chmod 640 "$E_P12_FILE"
+  P12_STATUS="Client certificate (.p12): download it in the admin UI, page Setup."
+else
+  P12_STATUS="Client certificate (.p12): none found under ${PKI_BASE}/clients-api."
+fi
+
 # Demo KeePass database — only downloaded when the configured file does not
 # exist, never overwritten
 if [[ "$KEEPASS_ENABLED" == true && ! -f "$KP_FILE" && "$KP_FILE" == "${INSTALL_DIR}/keepass-phraselock.kdbx" ]]; then
@@ -482,6 +510,13 @@ admin.token=${ADMIN_TOKEN}
 # false: the token is not accepted any more, administrators sign in with their FIDO key only.
 # Takes effect only if there is an administrator with a FIDO key. Way back: set it to true here and restart.
 admin.login.token=${E_LOGIN_TOKEN}
+
+# true: the admin UI is open only for browsers with a client certificate (.p12 of the API). nginx checks it, plp-admin
+# refuses the others. Import the certificate first. Way back: false here and restart.
+admin.client.certificate=${E_CLIENT_CERT}
+
+# Client certificate for the API (.p12) that was created during the installation, for the download on the page Setup.
+api.p12.file=${E_P12_FILE}
 
 # Source of the credentials for the phones: KeePass (keepass.properties).
 bes.keepass.enabled=${KEEPASS_ENABLED}
@@ -660,8 +695,8 @@ if [[ -f "$INSTALL_DIR/phraselock.db" ]]; then chmod 600 "$INSTALL_DIR/phraseloc
 # ---------------------------------------------------------------------------
 if [[ -d /etc/nginx/phraselock.d ]]; then
   cat > /etc/nginx/phraselock.d/plp-admin.conf << EOF
+# The client certificate is not required here: admin.client.certificate in application.properties
 location /admin/ {
-    if (\$ssl_client_verify != SUCCESS) { return 403; }
     proxy_pass          http://localhost:${PORT}/admin/;
     proxy_set_header    Host              \$host;
     proxy_set_header    X-Real-IP         \$remote_addr;
@@ -708,6 +743,8 @@ Type=simple
 WorkingDirectory=${INSTALL_DIR}
 ExecStart=/usr/bin/java -jar plp-admin.jar
 Restart=on-failure
+# The button "Restart plp-admin": plp-admin ends with an error code, systemd starts it again
+Environment=PLP_ADMIN_RESTART=true
 TimeoutStopSec=1
 KillSignal=SIGKILL
 
@@ -752,10 +789,18 @@ if [[ "$TOKEN_IS_NEW" == true ]]; then
   TOKEN_DISPLAY="${ADMIN_TOKEN}"
 fi
 
+# The page Setup shows the summary. The service must not change it.
+touch "$SUMMARY_FILE"
+chown root:"$SERVICE_USER" "$SUMMARY_FILE"
+chmod 640 "$SUMMARY_FILE"
+
 cat > "$SUMMARY_FILE" << EOF
 plp-admin ${VERSION} — Installation Summary
 $(date)
 ============================================================
+
+NEXT STEP: open the admin UI and sign in. The page Setup shows
+what is still to be done.
 
 ${JAVA_STATUS}
 ${SERVICE_STATUS}
@@ -764,6 +809,7 @@ ${JWT_STATUS}
 ${ECC_STATUS}
 ${CERT_STATUS}
 ${CA_STATUS}
+${P12_STATUS}
 
 Admin token:
   ${TOKEN_DISPLAY}
@@ -793,8 +839,6 @@ To update: sudo bash install.sh
 To remove:  sudo bash uninstall.sh
 EOF
 
-chmod 600 "$SUMMARY_FILE"
-
 # ---------------------------------------------------------------------------
 # Summary dialog
 # ---------------------------------------------------------------------------
@@ -817,11 +861,12 @@ ${JWT_STATUS}
 ${ECC_STATUS}
 ${CERT_STATUS}
 ${CA_STATUS}
+${P12_STATUS}
 KeePass: ${KEEPASS_ENABLED}
 FIDO2 login: ${WEBAUTHN}
 MQTT broker: ${MQTT_URL}
 
-Admin UI:
+Admin UI, the page Setup shows what is still to be done:
   https://<your domain>/admin/login
   http://localhost:${PORT}/admin/login  (token only)
 

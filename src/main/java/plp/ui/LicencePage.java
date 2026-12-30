@@ -65,7 +65,8 @@ public class LicencePage
       Page.groupTitle(LICENCE_NEW.of()),
       div().withClass("group pad key-form").with(
         p(b(info.organisation()), text(" · " + details(info))),
-        p(Page.textWith(LICENCE_NEW_EXPLAIN, a(CONFIGURATION.of() + " → " + APPLICATION.of()).withHref(Paths.APPLICATION_CONFIG).withClass("link"))),
+        p(Page.textWith(LICENCE_NEW_EXPLAIN, a(CONFIGURATION.of() + " → " + APPLICATION.of()).withHref(Paths.APPLICATION_CONFIG).withClass("link"),
+          a(SETUP.of()).withHref(Paths.SETUP + "#restart").withClass("link"))),
         textarea().withId("licence-lines").withClass("mono").attr("readonly").attr("rows", "8").attr("aria-label", LICENCE_NEW.of())
           .withText(ConfigKeys.PL_CORE_JWT + "=" + token.jwt() + "\n"
             + ConfigKeys.PL_CORE_JWT_EC_PUB_X + "=" + token.x() + "\n"

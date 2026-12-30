@@ -25,6 +25,7 @@ public final class Paths
   public static final String SMARTCARD_CONFIG   = ADMIN + "/smartcardconfig";
   public static final String KEEPASS_CONFIG     = ADMIN + "/keepass";
   public static final String LICENCE            = ADMIN + "/licence";
+  public static final String SETUP              = ADMIN + "/setup";
   public static final String IMG                = ADMIN + "/img";
   public static final String CSS                = ADMIN + "/css";
   public static final String JS                 = ADMIN + "/js";
@@ -66,6 +67,8 @@ public final class Paths
   public static final String KEY_ENCRYPTION_RESET     = KEY_ENCRYPTION + "/reset";
   public static final String LICENCE_REQUEST          = LICENCE + "/request";
   public static final String CERTIFICATE_P12          = CERTIFICATE + "/p12";
+  public static final String SETUP_P12                = SETUP + "/p12";
+  public static final String SETUP_RESTART            = SETUP + "/restart";
   public static final String FIDO_NEW_CODE            = FIDO + "/newcode";
   public static final String FIDO_DELETE_CODE         = FIDO + "/deletecode";
   public static final String FIDO_KEY_RENAME          = FIDO + "/key/rename";

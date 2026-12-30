@@ -19,6 +19,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 
 /**
@@ -97,10 +98,12 @@ public final class PlpAdmin implements AutoCloseable
     lines.addAll(List.of(settings));
     Files.write(file(ConfigKeys.APPLICATION_PROPERTIES), lines);
 
-    process = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(), "--enable-native-access=ALL-UNNAMED",
+    ProcessBuilder builder = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(), "--enable-native-access=ALL-UNNAMED",
       "-cp", classPath(), TestServer.class.getName())
       .directory(directory.toFile()).redirectErrorStream(true)
-      .redirectOutput(ProcessBuilder.Redirect.to(logFile().toFile())).start();
+      .redirectOutput(ProcessBuilder.Redirect.to(logFile().toFile()));
+    builder.environment().put("PLP_ADMIN_RESTART", "true");   // as in plp-admin.service
+    process = builder.start();
 
     long end = System.nanoTime() + START_TIMEOUT.toNanos();
     while (!log().contains(LISTENING))
@@ -132,6 +135,13 @@ public final class PlpAdmin implements AutoCloseable
     process.destroy();
     process.waitFor();
     process = null;
+  }
+
+  /** Waits until the program has ended by itself. Returns its exit code. */
+  public int waitForEnd() throws InterruptedException
+  {
+    if (!process.waitFor(START_TIMEOUT.toSeconds(), TimeUnit.SECONDS)) throw new IllegalStateException("plp-admin is still running");
+    return process.exitValue();
   }
 
   @Override

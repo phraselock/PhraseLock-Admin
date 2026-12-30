@@ -29,13 +29,22 @@ public class CertificatePage
   private static final DateTimeFormatter DATABASE = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
   private static final DateTimeFormatter ISSUED   = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
-  public static String render(Visitor visitor, List<CertificateFile> authorities, ErrorCode error)
+  /** installed: there is a .p12 from the installation to download. */
+  public static String render(Visitor visitor, List<CertificateFile> authorities, boolean installed, ErrorCode error)
   {
     return Page.render(visitor, CLIENT_CERTIFICATES.of(), Paths.CERTIFICATE,
       text(CLIENT_CERTIFICATES_EXPLAIN.of()), null,
       Page.errorNote(error),
+      installed ? each(Page.groupTitle(CERTIFICATE_INSTALLED.of()), div().withClass("group").with(installedRow())) : text(""),
 
       each(authorities.stream().filter(f -> f.purpose() == CertificateFile.Purpose.API && f.error() == null).map(CertificatePage::newClient)));
+  }
+
+  /** The .p12 from the installation, also on the page Setup. */
+  static DomContent installedRow(DomContent... more)
+  {
+    return div().withClass("row certificate").with(Page.rowStart("certificate", CERTIFICATE_API.of(), span(CERTIFICATE_API_EXPLAIN.of()), each(more)))
+      .with(span().withClass("actions").with(a(CERTIFICATE_DOWNLOAD.of()).withHref(Paths.SETUP_P12).withClass("button small")));
   }
 
   // ── New client certificate for the API ────────────────────────────────────

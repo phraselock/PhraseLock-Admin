@@ -2,12 +2,14 @@ package plp.handler;
 
 import com.ipoxo.plcore.lib.Log;
 import io.javalin.config.JavalinConfig;
+import plp.config.AppConfig;
 import plp.config.ConfigKeys;
 import plp.config.DbType;
 import plp.config.Paths;
 import plp.lib.ConfigPathResolver;
 import plp.lib.AdminSessionDao;
 import plp.service.CoreLicence;
+import plp.service.Setup;
 import plp.ui.ConfigPage;
 import plp.ui.Page;
 import plp.ui.Text;
@@ -37,7 +39,7 @@ public class ConfigHandler
     config.routes.get(Paths.CONFIG, ctx ->
     {
       ctx.contentType(Page.CONTENT_TYPE);
-      ctx.result(ConfigPage.renderHub(LoginHandler.visitor(ctx), CoreLicence.current()));
+      ctx.result(ConfigPage.renderHub(LoginHandler.visitor(ctx), CoreLicence.current(), Setup.current().open()));
     });
 
     // ── application.properties ────────────────────────────────────────────
@@ -56,7 +58,12 @@ public class ConfigHandler
       List<String> w = new ArrayList<>();
       boolean saved  = false;
 
-      if (content != null)
+      if (content != null && AppConfig.isClientCertificateRequired(parse(content)) && !LoginHandler.isLocalOrWithCertificate(ctx))
+      {
+        // nobody without a certificate could take it back in the browser
+        w.add(Text.CONFIG_NO_CERTIFICATE.of(ConfigKeys.ADMIN_CLIENT_CERTIFICATE));
+      }
+      else if (content != null)
       {
         w.addAll(validateApplication(parse(content)));
         writeFile(ConfigKeys.APPLICATION_PROPERTIES, content);
