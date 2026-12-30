@@ -61,12 +61,20 @@ systemctl disable "$SERVICE_NAME" 2>/dev/null || true
 # ---------------------------------------------------------------------------
 # Remove service file, nginx include and install directory
 # ---------------------------------------------------------------------------
-rm -f "$SERVICE_FILE"
+systemctl disable --now plp-mosquitto-restart.path 2>/dev/null || true
+rm -f "$SERVICE_FILE" /etc/systemd/system/plp-mosquitto-restart.{path,service} /opt/phraselock/restart-mosquitto.sh
 systemctl daemon-reload
 
 if [[ -f "$NGINX_CONF" || -f "$NGINX_WEBAUTHN" ]]; then
   rm -f "$NGINX_CONF" "$NGINX_WEBAUTHN"
   nginx -t 2>/dev/null && systemctl reload nginx 2>/dev/null || true
+fi
+
+# Mosquitto does not start without the revocation list, which is removed with the directory
+MOSQ_CONF="/etc/mosquitto/conf_8883.d/ssl.conf"
+if grep -q "^crlfile[[:space:]]*${INSTALL_DIR}/" "$MOSQ_CONF" 2>/dev/null; then
+  sed -i "\\|^crlfile[[:space:]]*${INSTALL_DIR}/|d" "$MOSQ_CONF"
+  systemctl try-restart mosquitto || true
 fi
 
 rm -rf "$INSTALL_DIR"

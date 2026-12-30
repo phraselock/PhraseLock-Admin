@@ -31,8 +31,9 @@ public class LoginHandler
   {
     config.routes.get(Paths.LOGIN, ctx ->
     {
-      if (isSignedIn(ctx)) ctx.redirect(Paths.CONFIG);
-      else                 page(ctx, false);
+      // /admin/login?token=...: signs in, see also check
+      if (isSignedIn(ctx) || isValidToken(ctx.queryParam(Paths.PARAM_TOKEN)) && startSession(ctx, null)) ctx.redirect(Paths.CONFIG);
+      else                                                                                               page(ctx, false);
     });
 
     // ── Token ───────────────────────────────────────────────────────────────

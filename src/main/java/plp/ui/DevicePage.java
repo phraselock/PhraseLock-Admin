@@ -24,13 +24,15 @@ public class DevicePage
   /** Mosquitto also disconnects the devices that are connected only when it restarts. */
   private static final String RESTART_COMMAND = "sudo systemctl restart mosquitto";
 
-  /** selected: null if no device is open. certs: its certificates. crl: there is a revocation list for the broker. */
+  /** selected: null if no device is open. certs: its certificates. crl: there is a revocation list for the broker.
+   * restart: plp-admin can restart the broker. restarted: it has just done so. */
   public static String render(Visitor visitor, Found<DeviceStore.Device> devices, String search, DeviceStore.Device selected,
-                              List<DeviceCertStore.Cert> certs, boolean crl, ErrorCode error)
+                              List<DeviceCertStore.Cert> certs, boolean crl, boolean restart, boolean restarted, ErrorCode error)
   {
     return Page.render(visitor, DEVICES.of(), Paths.DEVICE,
       text(DEVICES_EXPLAIN.of()), null,
       Page.errorNote(error),
+      restarted ? div(Icon.of("check"), span(BROKER_RESTARTED.of())).withClass("note ok") : text(""),
 
       div().withClass("split").with(
         div(
@@ -58,7 +60,7 @@ public class DevicePage
               span(osOf(selected) + " · " + DEVICE_REGISTERED.of(selected.createdAt()) + " · " + UPDATED_AT.of(selected.updatedAt())).withClass("muted"))
           ),
           Page.groupTitle(DEVICE_ACCESS.of()),
-          access(selected, crl),
+          access(selected, crl, restart),
           Page.groupTitle(CERTIFICATES.of()),
           iff(!selected.isBlocked(), renewal(selected, certs)),
           div().withId("certificate-list").withClass("group").with(each(certs, c -> CertificatePage.deviceRow(c, selected, c == certs.get(0))))
@@ -68,19 +70,29 @@ public class DevicePage
   }
 
   /** Whether the device is blocked, and the button to change that. */
-  private static DomContent access(DeviceStore.Device d, boolean crl)
+  private static DomContent access(DeviceStore.Device d, boolean crl, boolean restart)
   {
     return div().withId("access").withClass("group").with(
       div().withClass("row certificate").with(Page.rowStart(d.isBlocked() ? "prohibit" : "check", (d.isBlocked() ? DEVICE_BLOCKED : DEVICE_ALLOWED).of(),
         span(d.isBlocked() ? DEVICE_BLOCKED_AT.of(d.blockedAt()) : DEVICE_BLOCK_EXPLAIN.of()),
-        crl
-          ? each(span(DEVICE_RESTART.of()), span(RESTART_COMMAND).withClass("mono"))
+        crl && restart ? text("")
+          : crl ? each(span(DEVICE_RESTART.of()), span(RESTART_COMMAND).withClass("mono"))
           : span(DEVICE_NO_CRL.of(ConfigKeys.MQTT_CRL_FILE, ConfigKeys.MQTT_PROPERTIES))))
         .with(span().withClass("actions").with(form().withMethod("post").withAction(d.isBlocked() ? Paths.DEVICE_UNBLOCK : Paths.DEVICE_BLOCK).with(
           Page.hidden("id", String.valueOf(d.id())),
           d.isBlocked() ? button(DEVICE_UNBLOCK.of()).withType("submit").withClass("button small")
             : button(DEVICE_BLOCK.of()).withType("submit").withClass("button small danger")
-                .attr("data-confirm", DEVICE_BLOCK_QUESTION.of(title(d)))))));
+                .attr("data-confirm", DEVICE_BLOCK_QUESTION.of(title(d)))))),
+      crl && restart ? brokerRow(d) : text(""));
+  }
+
+  /** The button that restarts the broker. */
+  private static DomContent brokerRow(DeviceStore.Device d)
+  {
+    return div().withId("broker").withClass("row certificate").with(Page.rowStart("cloud", BROKER.of(), span(BROKER_RESTART_EXPLAIN.of())))
+      .with(span().withClass("actions").with(form().withMethod("post").withAction(Paths.BROKER_RESTART).with(
+        Page.hidden("id", String.valueOf(d.id())),
+        button(BROKER_RESTART.of()).withType("submit").withClass("button small").attr("data-confirm", BROKER_RESTART_QUESTION.of()))));
   }
 
   /** Which certificate the device gets at its next request, and the button for a new one. */

@@ -54,6 +54,7 @@ public final class Paths
   public static final String DEVICE_BLOCK             = DEVICE + "/block";
   public static final String DEVICE_UNBLOCK           = DEVICE + "/unblock";
   public static final String DEVICE_RENEW             = DEVICE + "/renew";
+  public static final String BROKER_RESTART           = DEVICE + "/restart-broker";
   public static final String DEVICE_CERT_DELETE       = DEVICE + "/certificate/delete";
   public static final String KEEPASS_DEVICE_DELETE    = KEEPASS_DEVICE + "/delete";
   public static final String AUTHORITY_KEY            = AUTHORITY + "/key";
@@ -109,6 +110,7 @@ public final class Paths
   public static final String PARAM_COLUMN   = "column";
   public static final String PARAM_VALUE    = "value";
   public static final String PARAM_PAGE     = "page";
+  public static final String PARAM_DONE     = "done";
 
   private Paths() {}
 

@@ -27,6 +27,7 @@ import plp.ui.ErrorCode;
 import java.io.ByteArrayInputStream;
 import java.io.StringWriter;
 import java.math.BigInteger;
+import java.net.ServerSocket;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -39,6 +40,7 @@ import java.security.cert.X509Certificate;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.HexFormat;
@@ -54,6 +56,7 @@ import static plp.support.Html.assertContains;
 import static plp.support.Html.assertContainsNot;
 import static plp.support.Html.list;
 import static plp.support.Html.rows;
+import static plp.support.PlpAdmin.setting;
 
 /** Pages Certificate Authorities and Client Certificates: the CAs and their keys, and the certificates that phones and PCs get from the API. */
 @Execution(ExecutionMode.CONCURRENT)
@@ -332,10 +335,12 @@ class CertificateTest
   private static final String CRL = "crl/mqtt.crl.pem";
 
   /** Starts plp-admin again with mqtt.crl.file. */
-  private void startWithCrl() throws Exception
+  private void startWithCrl(String... mqttSettings) throws Exception
   {
     plp.stop();
-    Files.writeString(plp.file(ConfigKeys.MQTT_PROPERTIES), PlpAdmin.setting(ConfigKeys.MQTT_CRL_FILE, plp.file(CRL)));
+    List<String> lines = new ArrayList<>(List.of(setting(ConfigKeys.MQTT_CRL_FILE, plp.file(CRL))));
+    lines.addAll(List.of(mqttSettings));
+    Files.write(plp.file(ConfigKeys.MQTT_PROPERTIES), lines);
     plp.start(settings());
   }
 
@@ -412,6 +417,31 @@ class CertificateTest
     TestCa.write(plp.file("service/ca.mqtt_8883.key"), new JcaPKCS8Generator(TestCa.ecKeys().getPrivate(), null));
     assertContains(plp.admin().post(Paths.DEVICE_BLOCK, "id", deviceId("dev-1")).location(), ErrorCode.DEVICE_CRL_FAILED.code);
     assertEquals(List.of(), blockedSerials());
+  }
+
+  /** The test does the work of systemd: it deletes the file, as the script does after the restart. */
+  @Test
+  void brokerIsRestarted() throws Exception
+  {
+    certificate(request("clientcertios", "ios", "dev-1", "qrc"));
+    String id = deviceId("dev-1");
+    startWithCrl();
+    assertContains(plp.page(Paths.DEVICE, Paths.PARAM_SELECT, id), "systemctl restart mosquitto");
+    assertContains(plp.admin().post(Paths.BROKER_RESTART, "id", id).location(), ErrorCode.BROKER_RESTART.code);
+
+    Path request = plp.file("restart.request");
+    try (ServerSocket broker = new ServerSocket(0))
+    {
+      startWithCrl(setting(ConfigKeys.BROKER_RESTART_FILE, request), setting(ConfigKeys.BROKER_URL, "ssl://localhost:" + broker.getLocalPort()));
+      String page = plp.page(Paths.DEVICE, Paths.PARAM_SELECT, id);
+      assertContains(page, Paths.BROKER_RESTART, "Restart Mosquitto");
+      assertContainsNot(page, "systemctl restart mosquitto");
+
+      Thread systemd = Thread.ofVirtual().start(() -> { while (!request.toFile().delete()) Thread.onSpinWait(); });
+      String location = plp.admin().post(Paths.BROKER_RESTART, "id", id).location();
+      systemd.join();
+      assertContains(plp.admin().get(location).body(), "Mosquitto was restarted");
+    }
   }
 
   @Test

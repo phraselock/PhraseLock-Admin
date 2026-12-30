@@ -132,6 +132,17 @@ class LoginTest
   }
 
   @Test
+  void tokenInTheAddressOfTheLoginPageSignsIn()
+  {
+    Browser b = plp.browser();
+    assertEquals(200, b.get(Browser.address(Paths.LOGIN, Paths.PARAM_TOKEN, "wrong")).status());
+    assertFalse(b.isSignedIn());
+
+    assertEquals(Paths.CONFIG, b.get(Browser.address(Paths.LOGIN, Paths.PARAM_TOKEN, TOKEN)).location());
+    assertTrue(b.isSignedIn());
+  }
+
+  @Test
   void tokenOnTheLoginPageSignsIn()
   {
     Browser b = plp.browser();

@@ -5,6 +5,7 @@ import io.javalin.config.JavalinConfig;
 import io.javalin.http.Context;
 import plp.config.Paths;
 import plp.crypto.RevocationList;
+import plp.lib.BrokerRestart;
 import plp.lib.DeviceCertStore;
 import plp.lib.DeviceStore;
 import plp.ui.DevicePage;
@@ -12,6 +13,7 @@ import plp.ui.ErrorCode;
 import plp.ui.Page;
 
 import java.util.List;
+import java.util.Properties;
 
 public class DeviceHandler
 {
@@ -24,9 +26,10 @@ public class DeviceHandler
       ctx.contentType(Page.CONTENT_TYPE);
       DeviceStore.Device selected = DeviceStore.getInstance().findById(UserHandler.intParam(ctx.queryParam(Paths.PARAM_SELECT)));
       String search = UserHandler.searchParam(ctx, Paths.PARAM_SEARCH);
+      Properties mqtt = MqttService.loadConfig();
       ctx.result(DevicePage.render(LoginHandler.visitor(ctx), DeviceStore.getInstance().search(search), search, selected,
         selected != null ? DeviceCertStore.getInstance().ofDevice(selected.id()) : List.of(),
-        RevocationList.isConfigured(MqttService.loadConfig()), ErrorCode.of(ctx.queryParam(Paths.PARAM_ERROR))));
+        RevocationList.isConfigured(mqtt), BrokerRestart.isConfigured(mqtt), ctx.queryParam(Paths.PARAM_DONE) != null, ErrorCode.of(ctx.queryParam(Paths.PARAM_ERROR))));
     });
 
     config.routes.post(Paths.DEVICE_SAVE, ctx ->
@@ -47,6 +50,13 @@ public class DeviceHandler
       boolean ok = DeviceCertStore.getInstance().renew(id);
       Log.i("[DeviceHandler] New certificate with the next request: id=" + id + (ok ? "" : " NOT changed"));
       UserHandler.redirect(ctx, PAGE, id, ok ? null : ErrorCode.FAILED);
+    });
+
+    config.routes.post(Paths.BROKER_RESTART, ctx ->
+    {
+      int id = UserHandler.intParam(ctx.formParam("id"));
+      if (BrokerRestart.run(MqttService.loadConfig())) ctx.redirect(Paths.select(PAGE, id) + "&" + Paths.PARAM_DONE + "=1");
+      else                                             UserHandler.redirect(ctx, PAGE, id, ErrorCode.BROKER_RESTART);
     });
 
     config.routes.post(Paths.DEVICE_CERT_DELETE, ctx ->

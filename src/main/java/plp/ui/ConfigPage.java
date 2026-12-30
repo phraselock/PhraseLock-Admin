@@ -74,7 +74,7 @@ public class ConfigPage
   {
     return Page.render(visitor, pageTitle, currentPath,
       span(Page.textWith(CONFIG_FILE, span(filename).withClass("mono")),
-        text(exists ? "" : " " + CONFIG_FILE_NEW.of())), null,
+        text(exists ? "" : " " + CONFIG_FILE_NEW.of())), "editor.js",
 
       saved && warnings.isEmpty()
         ? div(Icon.of("check"), span(CONFIG_SAVED.of())).withClass("note ok")

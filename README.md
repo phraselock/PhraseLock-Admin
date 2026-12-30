@@ -28,7 +28,6 @@ You can run the installer again at any time, your previous answers are offered a
 | Jetty max threads | Size of the thread pool. | **Enter** (10). |
 | Enable KeePass integration? | Serves credentials from a KeePass file. | **Yes** if you use KeePass, otherwise No. |
 | Enable the FIDO2 login? | Register and sign in with a passkey under `/webauthn/`. | **Yes** if you use it, otherwise No. |
-| Licence token (plp-core JWT) | Assigns your installation to your organisation. | **Leave it empty** for a new installation, you request it afterwards (see below). |
 | MQTT broker URL | Your mosquitto. | **Enter** (`ssl://localhost:8883`), or the address of your broker. |
 | MQTT user name / password | Login at the broker. | **The values from your broker** (see "Have ready"). |
 | mTLS client key / certificate | The service's own client certificate for the broker. | **Enter.** The defaults point to the PhraseLock-Bridge PKI. |
@@ -61,7 +60,7 @@ curl -sSL https://raw.githubusercontent.com/phraselock/PhraseLock-Admin/main/ins
 ```
 
 Needs root (or sudo). The installer downloads the JAR of the latest GitHub release, asks for the settings with
-`whiptail` (port, allowed IPs, KeePass, FIDO2 login, licence token, MQTT) and installs a systemd service.
+`whiptail` (port, allowed IPs, KeePass, FIDO2 login, MQTT) and installs a systemd service.
 Run it again to update: existing settings are offered as defaults, the admin token and the ECC key pair are kept.
 `uninstall.sh` (download it by hand, there is deliberately no one-liner) removes service and files.
 
@@ -72,6 +71,7 @@ Run it again to update: existing settings are offered as defaults, the admin tok
 | nginx | `/etc/nginx/phraselock.d/plp-admin.conf` (`/admin/` to the plp-admin port, client certificate required) |
 | nginx, FIDO2 login | `/etc/nginx/phraselock.d/plp-webauthn.conf` (`/webauthn/`, public) |
 | MQTT CA for issuing client certificates, certificate of the API CA | symlinks in `certs/CA/service` to `/opt/phraselock/pki-scripts` (PhraseLock-Bridge) |
+| Restart of Mosquitto from the page **Devices** | plp-admin creates `/opt/phraselock/admin/restart-mosquitto.request` (`mosquitto.restart.file` in `mqtt.properties`), `plp-mosquitto-restart.path` sees it and runs `/opt/phraselock/restart-mosquitto.sh` as root. Only if Mosquitto runs on the same server. |
 | Summary of the installation | `/opt/phraselock/admin/admin-setup.txt` (root only) |
 | Public keys of the phones (KeePass sync) | the database; listed and deleted under `/admin/keepass-device` |
 
@@ -82,8 +82,8 @@ The page **Devices** (`/admin/device`) shows the phones and PCs with their certi
 (`/admin/certificate`) creates new client certificates (`.p12`) for PC, Mac and browser.
 
 **Blocking a device:** it gets no new certificate at once. For Mosquitto to refuse its existing ones too, a revocation list is needed
-(`mqtt.crl.file` in `mqtt.properties`, `crlfile` in Mosquitto). The installer does not set it up, the steps are in
-[docs/certificates.md](docs/certificates.md#blocking-a-device). Restart Mosquitto after each change, the page shows the command.
+(`mqtt.crl.file` in `mqtt.properties`, `crlfile` in Mosquitto). The installer of PhraseLock-Bridge sets it up, the steps by hand are in
+[docs/certificates.md](docs/certificates.md#blocking-a-device). Restart Mosquitto after each change, with the button on the page or by hand (`systemctl restart mosquitto`).
 
 **Same certificate again:** a device that sends its public key gets its existing certificate at each request, as long as that is valid for at least one more
 year. **Issue new certificate** on the page **Devices** has the next request answered with a new one.
@@ -92,7 +92,7 @@ year. **Issue new certificate** on the page **Devices** has the next request ans
   installer finds them running or enabled it offers to stop and disable them (`systemctl stop` / `disable`).
   Nothing is deleted. An old nginx include `plp-backend.conf` becomes `plp-admin.conf`: the old file is
   renamed to `plp-backend.orig_con_f` (kept, not included by nginx) and the installer writes the new one.
-- **Licence token (plp-core JWT)** is optional in the dialog. Without one the certificate API refuses requests until
+- **Licence token (plp-core JWT)**: the installer does not ask for it and keeps an existing one. Without one the certificate API refuses requests until
   it is requested on the page **Licence** and set in `application.properties` (restart the service afterwards).
 - **Ownership:** files you copy into `/opt/phraselock/admin` as root must be given to the service user again
   (`chown phraselock:phraselock`), otherwise the service stops with an `AccessDeniedException`.
@@ -257,7 +257,7 @@ location /webauthn/ {
 - The navigation shows who is signed in.
 - The device always asks for a fingerprint, face or PIN.
 - Archiving a person or removing the administrator ends their sessions of the admin UI at once.
-- `/admin/config?token=…` still works: it signs in and opens the page without the token in the address. This one call is
+- `/admin/config?token=…` (or another page, or `/admin/login?token=…`) signs in and opens the page without the token in the address, only with `admin.login.token=true`. This one call is
   still in the history of the browser and in the log of nginx; the login page avoids that.
 - With an empty `admin.token` and without an administrator's key the admin UI is open to everybody with a client
   certificate.

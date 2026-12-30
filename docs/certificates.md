@@ -239,17 +239,18 @@ other.
 2. After a restart of Mosquitto: the broker refuses all certificates of the device. plp-admin writes their serial numbers to the revocation
    list, signed by the MQTT intermediate. **Unblock** takes them out again.
 
-Mosquitto reads the list only when it starts, and a device that is connected stays connected until then. Therefore after each change:
+Mosquitto reads the list only when it starts, and a device that is connected stays connected until then. Therefore after each change press **Restart Mosquitto** on the page **Devices**, or:
 
 ```sh
 sudo systemctl restart mosquitto
 ```
 
-Set up the list once, in this order:
+PhraseLock-Bridge sets up the list during the installation. By hand it is done once, in this order:
 
 1. The certificate of plp-admin itself has to be signed by the intermediate. On servers where the intermediate was added later, it is still
    signed by the root, and **Mosquitto refuses every certificate that the root has signed directly** as soon as it uses the list. The page
-   **Certificate Authorities** shows the issuer. New certificate: `cd PKI/clients-mqtt && ./make_client.sh 8883`, then restart plp-admin. A phone or PC
+   **Certificate Authorities** shows the issuer. New certificate: `cd PKI/clients-mqtt && ./make_client.sh 8883`, then
+   `chgrp phraselock mqtt_8883/mqtt_8883.pkcs8.key && chmod 640 mqtt_8883/mqtt_8883.pkcs8.key` (plp-admin must be able to read it) and restart plp-admin. A phone or PC
    whose certificate is still from the root has to be registered again.
 2. `ADMIN/mqtt.properties`: `mqtt.crl.file=/opt/phraselock/admin/certs/mqtt.crl.pem`, then restart plp-admin. It creates the list, at
    first an empty one.

@@ -199,7 +199,8 @@ public class SmartCardHandler
     config.routes.post(Paths.SMARTCARD_CERT_DELETE,    ctx -> deleteRevokedCert(ctx));
 
     // CRL on startup, so the file exists before the first change
-    updateCrl();
+    if (SmartCardCert.hasCa()) updateCrl();
+    else Log.i("[SmartCardHandler] No SmartCard CA on this server, no revocation list written");
 
     // ── Delete ────────────────────────────────────────────────────────────────
 

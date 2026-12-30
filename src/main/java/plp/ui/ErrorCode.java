@@ -26,6 +26,7 @@ public enum ErrorCode
   CERT_FAILED("cert", Text.ERROR_CERT_FAILED),
   CRL_FAILED("crl", Text.ERROR_CRL_FAILED),
   DEVICE_CRL_FAILED("device-crl", Text.ERROR_DEVICE_CRL_FAILED),
+  BROKER_RESTART("broker-restart", Text.ERROR_BROKER_RESTART),
   ASSIGNED("assigned", Text.ERROR_ASSIGNED),
   LICENCE_ORG("licence-org", Text.ERROR_LICENCE_ORG),
   LICENCE_EMAIL("licence-email", Text.ERROR_LICENCE_EMAIL),

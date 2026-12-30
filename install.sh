@@ -168,7 +168,7 @@ E_LANGUAGE="en"
 E_SIGNCOUNT=""
 E_KEEPASS_ENABLED="true"
 E_JWT=""
-E_CORE_URL=""
+E_CORE_URL="https://phraselock.net"
 E_CORE_PUB_X=""
 E_CORE_PUB_Y=""
 
@@ -177,7 +177,7 @@ E_MQTT_USER="${PLP_ADMIN_MQTT_USER:-plpadmin}"
 E_MQTT_PASS="${PLP_ADMIN_MQTT_PASS:-}"
 E_MQTT_KEY="${INSTALL_DIR}/certs/mqtt_8883.pkcs8.key"
 E_MQTT_CERT="${INSTALL_DIR}/certs/mqtt_8883.crt"
-E_MQTT_CRL=""
+E_MQTT_CRL="${INSTALL_DIR}/certs/mqtt.crl.pem"
 
 E_KP_FILE="${INSTALL_DIR}/keepass-phraselock.kdbx"
 E_KP_PASS=""
@@ -197,7 +197,8 @@ if [[ -f "$APP_PROPS" ]]; then
   E_LANGUAGE=$(_get ui.language "$APP_PROPS" "en")
   E_KEEPASS_ENABLED=$(_get bes.keepass.enabled "$APP_PROPS" "true")
   E_JWT=$(_get pl.core.jwt "$APP_PROPS" "")
-  E_CORE_URL=$(_get pl.core.url "$APP_PROPS" "")
+  OLD_CORE_URL=$(_get pl.core.url "$APP_PROPS" "")
+  E_CORE_URL="${OLD_CORE_URL:-$E_CORE_URL}"
   E_CORE_PUB_X=$(_get pl.core.jwt.ec.pub.x "$APP_PROPS" "")
   E_CORE_PUB_Y=$(_get pl.core.jwt.ec.pub.y "$APP_PROPS" "")
 fi
@@ -208,7 +209,8 @@ if [[ -f "$MQTT_PROPS" ]]; then
   E_MQTT_PASS=$(_get auth.password "$MQTT_PROPS" "")
   E_MQTT_KEY=$(_get tls.client.key "$MQTT_PROPS" "$E_MQTT_KEY")
   E_MQTT_CERT=$(_get tls.client.cert "$MQTT_PROPS" "$E_MQTT_CERT")
-  E_MQTT_CRL=$(_get mqtt.crl.file "$MQTT_PROPS" "$E_MQTT_CRL")
+  OLD_MQTT_CRL=$(_get mqtt.crl.file "$MQTT_PROPS" "")
+  E_MQTT_CRL="${OLD_MQTT_CRL:-$E_MQTT_CRL}"
 fi
 
 if [[ -f "$KEEPASS_PROPS" ]]; then
@@ -270,15 +272,10 @@ fi
 E_SIGNCOUNT="${E_SIGNCOUNT:-true}"
 
 # ---------------------------------------------------------------------------
-# Dialog: plp-core JWT (licence token). Normally empty for a new installation: it is
-# requested afterwards in the admin UI, page Licence.
+# plp-core licence token: requested in the admin UI after the installation,
+# an existing one is kept.
 # ---------------------------------------------------------------------------
-if ! PL_CORE_JWT=$("$DIALOG" --title "$TITLE (plp-core)" \
-    --inputbox "Licence token (plp-core JWT).
-
-New installation: leave it empty. You request it afterwards in the admin UI, page Licence." 12 78 "$E_JWT" \
-    3>&1 1>&2 2>&3); then echo "Aborted." >&2; exit 1; fi
-PL_CORE_JWT=$(strip_cr "$PL_CORE_JWT")
+PL_CORE_JWT="$E_JWT"
 
 JWT_STATUS="plp-core JWT set."
 if [[ -z "$PL_CORE_JWT" ]]; then
@@ -421,6 +418,10 @@ if [[ -f "${PKI_MQTT_CA_DIR}/${MQTT_CA}.pem" ]]; then
     CERT_STATUS="MQTT client certificate already exists — preserved."
   fi
 
+  # plp-admin does not start if it cannot read this key
+  chgrp "$SERVICE_USER" "${PKI_MQTT_DIR}/mqtt_8883.pkcs8.key"
+  chmod 640 "${PKI_MQTT_DIR}/mqtt_8883.pkcs8.key"
+
   # MQTT CA: key group-readable by the service user, symlinked into certs/CA/service.
   # API CA: only the certificate, for the page Client Certificates. Earlier versions also gave
   # its private key to the service user, which never needed it: taken back here.
@@ -492,6 +493,9 @@ ca.directory=./certs/CA/service
 # two with the public key that belongs to it (pl.core.jwt.ec.pub.x and .y).
 pl.core.jwt=${PL_CORE_JWT}
 
+# Address of plp-core.
+pl.core.url=${E_CORE_URL}
+
 # Language of the admin UI: en, de, or the language of a file text_<language>.properties next to the JAR.
 # Takes effect after a restart.
 ui.language=${E_LANGUAGE}
@@ -520,7 +524,6 @@ webauthn.signcount.check=${E_SIGNCOUNT}
 webauthn.rpid=${E_RPID}
 EOF
 # Not asked for; kept if present, otherwise the defaults bundled in the JAR apply.
-[[ -n "$E_CORE_URL"   ]] && echo "pl.core.url=${E_CORE_URL}"
 [[ -n "$E_CORE_PUB_X" ]] && echo "pl.core.jwt.ec.pub.x=${E_CORE_PUB_X}"
 [[ -n "$E_CORE_PUB_Y" ]] && echo "pl.core.jwt.ec.pub.y=${E_CORE_PUB_Y}"
 true
@@ -551,6 +554,52 @@ else
   ECC_STATUS="ECC key pair preserved from existing installation."
 fi
 
+# ---------------------------------------------------------------------------
+# Restart of Mosquitto from the admin UI, only if Mosquitto runs on this server.
+# plp-admin has no right to restart it: it creates a file, systemd sees it and
+# runs the script as root. The script is outside of INSTALL_DIR, so that the
+# service user cannot change it.
+# ---------------------------------------------------------------------------
+RESTART_FILE=""
+if systemctl cat mosquitto >/dev/null 2>&1; then
+  RESTART_FILE="${INSTALL_DIR}/restart-mosquitto.request"
+  RESTART_SCRIPT="/opt/phraselock/restart-mosquitto.sh"
+
+  cat > "$RESTART_SCRIPT" << EOF
+#!/bin/bash
+# Started by plp-mosquitto-restart.path when plp-admin has created the file.
+# plp-admin waits until it is deleted.
+systemctl reset-failed mosquitto
+systemctl restart mosquitto
+rm -f "${RESTART_FILE}"
+EOF
+  chown root:root "$RESTART_SCRIPT"
+  chmod 755 "$RESTART_SCRIPT"
+
+  cat > /etc/systemd/system/plp-mosquitto-restart.service << EOF
+[Unit]
+Description=Restart Mosquitto for plp-admin
+
+[Service]
+Type=oneshot
+ExecStart=${RESTART_SCRIPT}
+EOF
+
+  cat > /etc/systemd/system/plp-mosquitto-restart.path << EOF
+[Unit]
+Description=Wait for plp-admin to request a restart of Mosquitto
+
+[Path]
+PathExists=${RESTART_FILE}
+
+[Install]
+WantedBy=multi-user.target
+EOF
+  systemctl daemon-reload
+  systemctl enable plp-mosquitto-restart.path >/dev/null 2>&1
+  systemctl restart plp-mosquitto-restart.path
+fi
+
 cat > "$MQTT_PROPS" << EOF
 # MQTT Broker Configuration
 broker.url=${MQTT_URL}
@@ -577,6 +626,10 @@ tls.client.cert=${MQTT_CERT}
 # Revocation list with the certificates of the blocked devices, for the MQTT broker (crlfile of Mosquitto). plp-admin writes
 # it, Mosquitto must be able to read it and reads it only when it starts. Empty: no list, a blocked device only gets no new certificate.
 mqtt.crl.file=${E_MQTT_CRL}
+
+# Button "Restart Mosquitto" on the page Devices: plp-admin creates this file, plp-mosquitto-restart.path (systemd) then restarts
+# Mosquitto. Written by the installer. Empty: no button, the page shows the command.
+mosquitto.restart.file=${RESTART_FILE}
 EOF
 
 # ---------------------------------------------------------------------------
@@ -673,11 +726,22 @@ systemctl enable plp-admin >/dev/null 2>&1 || true
 systemctl reset-failed plp-admin 2>/dev/null || true
 systemctl restart plp-admin
 
-sleep 2
-if systemctl is-active --quiet plp-admin; then
-  SERVICE_STATUS="plp-admin is running."
-else
-  SERVICE_STATUS="WARNING: plp-admin did not start — check: journalctl -u plp-admin and /var/log/plp-admin.log"
+# Running only means that it answers: an error can still end it seconds after the start
+echo "Waiting for plp-admin..."
+SERVICE_STATUS="WARNING: plp-admin does not answer — check: journalctl -u plp-admin and /var/log/plp-admin.log"
+for _ in {1..30}; do
+  if curl -fs -o /dev/null --max-time 2 "http://localhost:${PORT}/admin/login"; then
+    SERVICE_STATUS="plp-admin is running."
+    break
+  fi
+  sleep 2
+done
+if [[ "$SERVICE_STATUS" == WARNING* ]]; then
+  "$DIALOG" --title "$TITLE" --msgbox \
+"plp-admin was installed, but it does not answer.
+
+The reason is in the log:
+  /var/log/plp-admin.log" 11 62
 fi
 
 # ---------------------------------------------------------------------------

@@ -90,6 +90,19 @@ public class SmartCardCert
     return new SmartCardCert(p);
   }
 
+  /** Returns true if there is a SmartCard CA on this server. */
+  public static boolean hasCa()
+  {
+    try
+    {
+      return Files.exists(load().caCertPath);
+    }
+    catch (IllegalStateException e)
+    {
+      return false;
+    }
+  }
+
   private SmartCardCert(Properties props)
   {
     String caCertStr = props.getProperty(ConfigKeys.CA_CERT, "").trim();
