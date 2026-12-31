@@ -122,8 +122,10 @@ public class Application
     // creates the list if it does not exist yet: Mosquitto does not start without it
     DeviceHandler.updateCrl();
 
-    web.start(AppConfig.port());
-    Log.i("[Application] Started on port " + AppConfig.port());
+    String host = AppConfig.host();
+    if (host == null) web.start(AppConfig.port());
+    else              web.start(host, AppConfig.port());
+    Log.i("[Application] Started on port " + AppConfig.port() + (host == null ? ", all addresses" : ", only " + host));
   }
 
   public static void stop()

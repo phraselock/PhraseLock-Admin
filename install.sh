@@ -157,9 +157,12 @@ fi
 APP_PROPS="$INSTALL_DIR/application.properties"
 MQTT_PROPS="$INSTALL_DIR/mqtt.properties"
 KEEPASS_PROPS="$INSTALL_DIR/keepass.properties"
+LOG_FILE="/var/log/plp-admin.log"
 
 E_PORT="7070"
-E_IPS="127.0.0.1,::1,[0:0:0:0:0:0:0:1]"
+E_HOST="127.0.0.1"
+LOCAL_IPS="127.0.0.1,::1,[0:0:0:0:0:0:0:1]"
+E_IPS="$LOCAL_IPS"
 E_MIN_THREADS="2"
 E_MAX_THREADS="10"
 E_ADMIN_TOKEN=""
@@ -190,6 +193,7 @@ E_KP_UUID="$(cat /proc/sys/kernel/random/uuid 2>/dev/null || echo "xxxxxxxx-xxxx
 
 if [[ -f "$APP_PROPS" ]]; then
   E_PORT=$(_get server.port "$APP_PROPS" "$E_PORT")
+  E_HOST=$(_get server.host "$APP_PROPS" "")   # missing: stays as it is, all addresses
   E_IPS=$(_get server.allowedIps "$APP_PROPS" "$E_IPS")
   E_MIN_THREADS=$(_get jetty.minThreads "$APP_PROPS" "$E_MIN_THREADS")
   E_MAX_THREADS=$(_get jetty.maxThreads "$APP_PROPS" "$E_MAX_THREADS")
@@ -238,6 +242,10 @@ if ! ALLOWED_IPS=$("$DIALOG" --title "$TITLE" \
     --inputbox "Allowed IPs (comma-separated):" 10 70 "$E_IPS" \
     3>&1 1>&2 2>&3); then echo "Aborted." >&2; exit 1; fi
 ALLOWED_IPS=$(strip_cr "$ALLOWED_IPS")
+# The web server runs on another computer: it must reach the port
+if [[ ! -f "$APP_PROPS" && "$ALLOWED_IPS" != "$LOCAL_IPS" ]]; then E_HOST=""; fi
+HOST_LINE="#server.host=127.0.0.1"
+if [[ -n "$E_HOST" ]]; then HOST_LINE="server.host=${E_HOST}"; fi
 
 if ! MAX_THREADS=$("$DIALOG" --title "$TITLE" \
     --inputbox "Jetty max threads:" 10 55 "$E_MAX_THREADS" \
@@ -481,8 +489,11 @@ fi
 # exist, never overwritten
 if [[ "$KEEPASS_ENABLED" == true && ! -f "$KP_FILE" && "$KP_FILE" == "${INSTALL_DIR}/keepass-phraselock.kdbx" ]]; then
   echo "Downloading demo KeePass database..."
-  curl -fsSL "$DEMO_KDBX_URL" -o "$KP_FILE" \
-    || echo "WARNING: could not download the demo KeePass database. Provide ${KP_FILE} yourself." >&2
+  if curl -fsSL "$DEMO_KDBX_URL" -o "$KP_FILE"; then
+    chmod 600 "$KP_FILE"
+  else
+    echo "WARNING: could not download the demo KeePass database. Provide ${KP_FILE} yourself." >&2
+  fi
 fi
 
 # ---------------------------------------------------------------------------
@@ -492,6 +503,10 @@ fi
 cat << EOF
 # HTTP port. Both the PLP API and the admin UI run on this port.
 server.port=${PORT}
+
+# Address plp-admin listens on. 127.0.0.1: only this computer reaches the port, also without a firewall.
+# Missing or empty: all addresses, needed only if the web server runs on another computer.
+${HOST_LINE}
 
 # IP addresses allowed to call this service. Comma-separated.
 server.allowedIps=${ALLOWED_IPS}
@@ -703,6 +718,8 @@ location /admin/ {
     # Active: nginx refuses browsers without a client certificate (.p12), they do not reach plp-admin.
     # Import the certificate first, then remove the # and run: nginx -t && systemctl reload nginx
     ${CERT_CHECK} (\$ssl_client_verify != SUCCESS) { return 403; }
+    # A link with the admin token (?token=...) does not go to the log of nginx
+    if (\$arg_token) { access_log off; }
     proxy_pass          http://localhost:${PORT}/admin/;
     proxy_set_header    Host              \$host;
     proxy_set_header    X-Real-IP         \$remote_addr;
@@ -756,13 +773,18 @@ KillSignal=SIGKILL
 
 User=${SERVICE_USER}
 
-StandardOutput=append:/var/log/plp-admin.log
-StandardError=append:/var/log/plp-admin.log
+StandardOutput=append:${LOG_FILE}
+StandardError=append:${LOG_FILE}
 
 [Install]
 WantedBy=multi-user.target
 EOF
 ln -sf "${INSTALL_DIR}/plp-admin.service" /etc/systemd/system/plp-admin.service
+
+# systemd would create the log readable for every user of this computer
+touch "$LOG_FILE"
+chown root:adm "$LOG_FILE"
+chmod 640 "$LOG_FILE"
 
 systemctl daemon-reload
 systemctl enable plp-admin >/dev/null 2>&1 || true

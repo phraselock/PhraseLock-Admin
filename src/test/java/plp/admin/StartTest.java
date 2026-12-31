@@ -11,8 +11,14 @@ import plp.config.Paths;
 import plp.support.FidoKey;
 import plp.support.PlpAdmin;
 
+import java.io.IOException;
 import java.io.InputStream;
 import java.lang.reflect.Field;
+import java.net.Inet4Address;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.NetworkInterface;
+import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.FileStore;
 import java.nio.file.Files;
@@ -39,6 +45,9 @@ class StartTest
 {
   /** Tables of an earlier version, %d: its number. */
   private static final String EARLIER_VERSION = "/db/phraselock-v%d.sql";
+
+  private static final String LOCALHOST          = "127.0.0.1";
+  private static final int    CONNECT_TIMEOUT_MS = 2_000;
 
   private PlpAdmin plp;
 
@@ -69,6 +78,41 @@ class StartTest
     assertTrue(AppVersion.NAME_AND_VERSION.matches("plp-admin \\d+\\.\\d+\\.\\d+"), AppVersion.NAME_AND_VERSION);
     assertContains(plp.page(Paths.CONFIG), AppVersion.NAME_AND_VERSION);
     assertContainsNot(plp.browser().get(Paths.LOGIN).body(), AppVersion.NAME_AND_VERSION);
+  }
+
+  /** An address of this computer that others can reach. */
+  private static InetAddress outerAddress() throws Exception
+  {
+    return NetworkInterface.networkInterfaces().flatMap(NetworkInterface::inetAddresses)
+      .filter(a -> a instanceof Inet4Address && !a.isLoopbackAddress() && !a.isLinkLocalAddress()).findFirst().orElse(null);
+  }
+
+  private boolean isReachable(InetAddress address)
+  {
+    try (Socket socket = new Socket())
+    {
+      socket.connect(new InetSocketAddress(address, plp.port()), CONNECT_TIMEOUT_MS);
+      return true;
+    }
+    catch (IOException e)
+    {
+      return false;
+    }
+  }
+
+  @Test
+  void hostLimitsTheAddresses() throws Exception
+  {
+    InetAddress outer = outerAddress();
+    assumeTrue(outer != null, "no network");
+
+    plp.start();
+    assertTrue(isReachable(outer));
+    plp.restart(setting(ConfigKeys.SERVER_HOST, LOCALHOST));
+    assertFalse(isReachable(outer));
+    assertTrue(isReachable(InetAddress.getByName(LOCALHOST)));
+    plp.restart(setting(ConfigKeys.SERVER_HOST, ""));
+    assertTrue(isReachable(outer));
   }
 
   @Test

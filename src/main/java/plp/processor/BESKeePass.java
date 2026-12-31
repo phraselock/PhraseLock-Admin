@@ -37,6 +37,7 @@ import java.nio.file.StandardWatchEventKinds;
 import java.nio.file.WatchEvent;
 import java.nio.file.WatchKey;
 import java.nio.file.WatchService;
+import java.nio.file.attribute.PosixFileAttributes;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
@@ -733,6 +734,7 @@ public class BESKeePass extends BESCore
       {
         db.save(cachedCreds, os);
       }
+      keepPermissions(dbPath, tempPath);
 
       // ── Atomic rename ──────────────────────────────────────────────────
       Files.move(tempPath, dbPath, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
@@ -756,6 +758,25 @@ public class BESKeePass extends BESCore
       // ── Always remove lock file ────────────────────────────────────────
       try { Files.deleteIfExists(lockPath); }
       catch (Exception e) { Log.e("[KeePass] Lock-File konnte nicht gelöscht werden: " + e.getMessage()); }
+    }
+  }
+
+  /**
+   * The new file takes the place of the old one: a file readable only for plp-admin must stay so. Not if the old file belongs to
+   * somebody else, who could not read the new one with the same permissions.
+   */
+  static void keepPermissions(Path oldFile, Path newFile)
+  {
+    try
+    {
+      if (!Files.exists(oldFile)) return;
+      PosixFileAttributes before = Files.readAttributes(oldFile, PosixFileAttributes.class);
+      PosixFileAttributes after  = Files.readAttributes(newFile, PosixFileAttributes.class);
+      if (before.owner().equals(after.owner()) && before.group().equals(after.group())) Files.setPosixFilePermissions(newFile, before.permissions());
+    }
+    catch (Exception e)
+    {
+      Log.e("[KeePass] Permissions of the file not kept: " + e.getMessage());
     }
   }
 

@@ -24,7 +24,7 @@ You can run the installer again at any time, your previous answers are offered a
 |---|---|---|
 | Stop and disable plp-custom / plp-backend? | Only if the old services are still running. They must not run together with plp-admin. | **Yes.** Nothing is deleted. |
 | HTTP port | Where plp-admin listens, behind nginx. | **Enter** (7070). |
-| Allowed IPs | Who may call the service directly. | **Enter** (127.0.0.1, because nginx runs on the same host). Add the proxy's IP only if nginx runs elsewhere. |
+| Allowed IPs | Who may call the service directly. | **Enter** (127.0.0.1, because nginx runs on the same host). Add the proxy's IP only if nginx runs elsewhere; plp-admin then listens on all addresses, see [Port](#port). |
 | Jetty max threads | Size of the thread pool. | **Enter** (10). |
 | Enable KeePass integration? | Serves credentials from a KeePass file. | **Yes** if you use KeePass, otherwise No. |
 | Enable the FIDO2 login? | Register and sign in with a passkey under `/webauthn/`. | **Yes** if you use it, otherwise No. |
@@ -70,8 +70,9 @@ Run it again to update: existing settings are offered as defaults, the admin tok
 | What | Where |
 |---|---|
 | JAR, config, databases, certs | `/opt/phraselock/admin` (owner `phraselock`; the service writes the SQLite database and the CRL there) |
-| Service | `plp-admin` (user `phraselock`), log `/var/log/plp-admin.log` |
-| nginx | `/etc/nginx/phraselock.d/plp-admin.conf` (`/admin/` to the plp-admin port; the check of the client certificate is in it, commented out, see [Login](#login-to-the-admin-ui)) |
+| Service | `plp-admin` (user `phraselock`), log `/var/log/plp-admin.log` (root and group `adm` only) |
+| nginx | `/etc/nginx/phraselock.d/plp-admin.conf` (`/admin/` to the plp-admin port; the check of the client certificate is in it, commented out, see [Login](#login-to-the-admin-ui); requests with `?token=` are not logged) |
+| Demo KeePass file | `/opt/phraselock/admin/keepass-phraselock.kdbx` (service only). plp-admin keeps the permissions of a KeePass file that belongs to the service; those of your own file you set yourself. |
 | nginx, FIDO2 login | `/etc/nginx/phraselock.d/plp-webauthn.conf` (`/webauthn/`, public) |
 | MQTT CA for issuing client certificates, certificate of the API CA | symlinks in `certs/CA/service` to `/opt/phraselock/pki-scripts` (PhraseLock-Bridge) |
 | Restart of Mosquitto from the page **Devices** | plp-admin creates `/opt/phraselock/admin/restart-mosquitto.request` (`mosquitto.restart.file` in `mqtt.properties`), `plp-mosquitto-restart.path` sees it and runs `/opt/phraselock/restart-mosquitto.sh` as root. Only if Mosquitto runs on the same server. |
@@ -246,6 +247,13 @@ location /webauthn/ {
 
 - `webauthn.enabled=false` switches the endpoints and pages off, `webauthn.signcount.check` controls the check of the
   sign counter.
+
+## Port
+
+`server.host=127.0.0.1` in `application.properties`: only the server itself reaches the port of plp-admin (nginx, SSH tunnel), also
+without a firewall. The installer sets it for a new installation, unless other **Allowed IPs** are entered. An existing installation
+stays as it is: without the line plp-admin listens on all addresses and refuses callers that are not in `server.allowedIps`.
+Add the line and restart plp-admin to close the port. Leave it out if the web server runs on another computer.
 
 ## Login to the admin UI
 
