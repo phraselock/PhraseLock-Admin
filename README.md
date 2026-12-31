@@ -4,6 +4,8 @@ The service of a PhraseLock server: it gives phones and computers their certific
 
 **You want to set up a PhraseLock server?** Start with [PhraseLock-Bridge](https://github.com/phraselock/PhraseLock-Bridge#quick-start), its installer includes plp-admin.
 
+All documentation, with search: [docs.phraselock.com](https://docs.phraselock.com)
+
 ## Quick start
 
 Debian 13 or the current Raspberry Pi OS (64-bit), as root or with sudo.
