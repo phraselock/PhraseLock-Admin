@@ -19,9 +19,11 @@ There are five separate areas. A certificate of one area is worth nothing in ano
 | 5 | SmartCard | a user to the Windows domain | SmartCard CA | domain controller, Windows | root + intermediate |
 
 Every area has a root of its own. With a common root, Mosquitto would also accept the certificates of the API.
+Area 1 uses a public CA because clients (notably iOS 26 and later) reject self-signed server certificates.
 
 **Servers installed with PhraseLock-Bridge v0.3.0 or earlier** have a single CA without an intermediate in the areas 2 and 3. They
 keep it, also when the installer runs again; what is said about root and `make_intermediate.sh` does not apply to them.
+To change that, see [Adding an intermediate to an existing server](#adding-an-intermediate-to-an-existing-server).
 
 ```mermaid
 flowchart LR
@@ -105,7 +107,7 @@ time as `ca.*.pkcs8.key`. Nothing reads this copy. `mqtt_8883.pkcs8.key` is some
    plp-admin itself does not check the certificate of the broker (`ACCEPT_ALL_CERTS` in `MqttService`).
 
 A SmartCard is fetched with `/api/mqtt/v1/validate/smartcard` and the token from the QR code, see
-[SmartCard certificates](../README.md#smartcard-certificates). Phones have no client certificate of area 2, so nginx has a
+[SmartCard certificates](users-and-smartcards.md#smartcard-certificates). Phones have no client certificate of area 2, so nginx has a
 `location` of its own for this path, like the one for `clientcertios`; pairing check and token protect it. Without that
 `location` (servers installed with PhraseLock-Bridge up to v0.3.0) the phone gets 403.
 
@@ -149,7 +151,11 @@ does not know where it is.
 | 2 | intermediate | `cd PKI/clients-api && ./make_intermediate.sh <root key file>`, then `systemctl reload nginx` |
 | 3 | intermediate | `cd PKI/clients-mqtt && ./make_intermediate.sh 8883 <root key file>`, then `systemctl restart plp-admin`, then `systemctl restart mosquitto` |
 | 3 | client certificate of plp-admin | `cd PKI/clients-mqtt && ./make_client.sh 8883`, then `systemctl restart plp-admin` |
-| 5 | intermediate, cards | `scripts/smartcard`, **Issue new certificate…** |
+| 4 | frps certificate | run the PLPProxyServer installer again; it keeps the CA |
+| 4 | frpc certificate | on the proxy `cd /opt/phraselock/pki-scripts-proxy/server && ./make_client_frp.sh <a-new-name>`, then copy the files and run the PLPProxyClient installer again, see its `README.txt` |
+| 4 | proxy CA | only with a new CA, then both certificates are new too |
+| 5 | intermediate | by hand with the root key, see [scripts/smartcard](../scripts/smartcard/README.md) |
+| 5 | card certificate | **Issue new certificate…** on the page **SmartCards** |
 
 Run the commands as root on the server. `<root key file>` is the copy of `root.*.key`, for example on a USB stick; the script asks
 for its password. Name and key of the intermediate stay the same, only the end date changes: **no device needs a new certificate.**
@@ -162,60 +168,6 @@ If the key of an intermediate has fallen into the wrong hands, move `ca.intermed
 command. It then creates a new key, and all certificates signed with the old one are refused. After that: a new `.p12` in area 2
 (`make_client.sh <password>` or the page **Client Certificates**); `make_client.sh 8883`, the plp-admin installer (it sets the file permissions) and new
 certificates for all devices in area 3.
-
-## Adding an intermediate to an existing server
-
-Servers installed with PhraseLock-Bridge up to v0.3.0 have a single CA in the areas 2 and 3, the page **Certificate Authorities** shows
-"No intermediate" and their files are named `ca.<name>.pem` and `.key`. The script `ca_to_root.sh` makes this CA the root and creates an
-intermediate below it. **Nothing has to be set up again:** the CA keeps its name and its key, so all certificates of phones, PCs, browsers and plp-admin stay valid. Only the certificate
-of the CA itself is signed again, because the old one does not allow another CA below it.
-
-Run everything as root on the server.
-
-**1. Scripts.** Copy `PLPServer/pki-scripts` of PhraseLock-Bridge to the server, here to `/root/pki-new`, without its `pki.conf.txt`
-files: the ones on the server stay and get one more line. Copy `PLPServer/ca_to_root.sh` to `/root`.
-
-```sh
-cd /opt/phraselock/pki-scripts
-cp -a . ../pki-scripts.backup
-cp -R /root/pki-new/. .
-sed -i '/^duration /i duration_root = 7300' clients-api/pki.conf.txt clients-mqtt/pki.conf.txt
-```
-
-**2. Area 3, phones and PCs.** The script asks for a new password for the root key. Mosquitto finds a CA by its name, so it needs a link
-for the root and one for the intermediate.
-
-```sh
-/root/ca_to_root.sh /opt/phraselock/pki-scripts/clients-mqtt 8883
-cd /etc/mosquitto/client-ca.8883.d
-./add-client-ca.sh /opt/phraselock/pki-scripts/clients-mqtt/CA/root.mqtt_8883.pem
-./add-client-ca.sh /opt/phraselock/pki-scripts/clients-mqtt/CA/ca.intermediate.mqtt_8883.pem
-systemctl restart mosquitto
-```
-
-**3. Area 2, PC, Mac and browser.**
-
-```sh
-/root/ca_to_root.sh /opt/phraselock/pki-scripts/clients-api
-ln -sf /opt/phraselock/pki-scripts/clients-api/CA/ca.intermediate.*.pem /etc/nginx/certs/ca.client.pem
-nginx -t && systemctl reload nginx
-```
-
-**4. Links of plp-admin.** The intermediates are named `ca.intermediate.*`, the single CAs were `ca.*`. This needs a plp-admin that knows
-the new names (newer than 1.0.6).
-
-```sh
-cd /opt/phraselock/admin/certs/CA/service
-rm -f ca.*
-ln -s /opt/phraselock/pki-scripts/clients-*/CA/ca.intermediate.*.pem /opt/phraselock/pki-scripts/clients-*/CA/ca.intermediate.*.key .
-```
-
-**5. Keys.** Copy `root.*.key` of both areas to a safe place and delete them on the server, see
-[Private keys of the CAs](#private-keys-of-the-cas). The previous `ca.*.key` is now the root key, but without a password: also delete
-its other copies, for example in `pki-scripts.backup`. `ca_to_root.sh` and `pki-new` are not needed any more.
-
-Certificates issued before were signed by the root. A new intermediate key, see [Renewing](#renewing), does not make them invalid; for
-that the area needs a new CA (`make_ca.sh`).
 
 ## Revoking
 
@@ -312,7 +264,7 @@ Everything can be moved to another system, and plp-admin can be replaced by a pr
 come from scripts that only need `openssl`, nginx and Mosquitto are configured with ordinary files. This section describes what
 plp-admin itself does with certificates and keys. The examples do the same with `openssl` 3 or later.
 
-Not described here: the KeePass sync over MQTT (`plp.processor`) and the FIDO2 login (see the [README](../README.md#fido2-login-passkeys)).
+Not described here: the KeePass sync over MQTT (`plp.processor`) and the FIDO2 login (see [FIDO2 login](fido2.md)).
 A replacement needs them only if they are used.
 
 ### What has to be moved
@@ -497,6 +449,60 @@ for serial, stored in db.execute("SELECT serial_hex, key_pem FROM smartcard_cert
     print(serial)
     print(decrypt(key, base64.b64decode(stored.removeprefix("enc1:")), serial).decode())
 ```
+
+## Adding an intermediate to an existing server
+
+Servers installed with PhraseLock-Bridge up to v0.3.0 have a single CA in the areas 2 and 3, the page **Certificate Authorities** shows
+"No intermediate" and their files are named `ca.<name>.pem` and `.key`. The script `ca_to_root.sh` makes this CA the root and creates an
+intermediate below it. **Nothing has to be set up again:** the CA keeps its name and its key, so all certificates of phones, PCs, browsers and plp-admin stay valid. Only the certificate
+of the CA itself is signed again, because the old one does not allow another CA below it.
+
+Run everything as root on the server.
+
+**1. Scripts.** Copy `PLPServer/pki-scripts` of PhraseLock-Bridge to the server, here to `/root/pki-new`, without its `pki.conf.txt`
+files: the ones on the server stay and get one more line. Copy `PLPServer/ca_to_root.sh` to `/root`.
+
+```sh
+cd /opt/phraselock/pki-scripts
+cp -a . ../pki-scripts.backup
+cp -R /root/pki-new/. .
+sed -i '/^duration /i duration_root = 7300' clients-api/pki.conf.txt clients-mqtt/pki.conf.txt
+```
+
+**2. Area 3, phones and PCs.** The script asks for a new password for the root key. Mosquitto finds a CA by its name, so it needs a link
+for the root and one for the intermediate.
+
+```sh
+/root/ca_to_root.sh /opt/phraselock/pki-scripts/clients-mqtt 8883
+cd /etc/mosquitto/client-ca.8883.d
+./add-client-ca.sh /opt/phraselock/pki-scripts/clients-mqtt/CA/root.mqtt_8883.pem
+./add-client-ca.sh /opt/phraselock/pki-scripts/clients-mqtt/CA/ca.intermediate.mqtt_8883.pem
+systemctl restart mosquitto
+```
+
+**3. Area 2, PC, Mac and browser.**
+
+```sh
+/root/ca_to_root.sh /opt/phraselock/pki-scripts/clients-api
+ln -sf /opt/phraselock/pki-scripts/clients-api/CA/ca.intermediate.*.pem /etc/nginx/certs/ca.client.pem
+nginx -t && systemctl reload nginx
+```
+
+**4. Links of plp-admin.** The intermediates are named `ca.intermediate.*`, the single CAs were `ca.*`. This needs a plp-admin that knows
+the new names (newer than 1.0.6).
+
+```sh
+cd /opt/phraselock/admin/certs/CA/service
+rm -f ca.*
+ln -s /opt/phraselock/pki-scripts/clients-*/CA/ca.intermediate.*.pem /opt/phraselock/pki-scripts/clients-*/CA/ca.intermediate.*.key .
+```
+
+**5. Keys.** Copy `root.*.key` of both areas to a safe place and delete them on the server, see
+[Private keys of the CAs](#private-keys-of-the-cas). The previous `ca.*.key` is now the root key, but without a password: also delete
+its other copies, for example in `pki-scripts.backup`. `ca_to_root.sh` and `pki-new` are not needed any more.
+
+Certificates issued before were signed by the root. A new intermediate key, see [Renewing](#renewing), does not make them invalid; for
+that the area needs a new CA (`make_ca.sh`).
 
 ## Terms
 

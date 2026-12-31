@@ -11,7 +11,7 @@ Lab tools for creating and testing the SmartCard certificate infrastructure.
 | `ca-create-intermediate.sh` | Creates an issuing intermediate CA below the root |
 | `ca-issue-kdc.sh` | Issues the KDC certificate for the DC (lab only) |
 
-**These scripts are lab tools for the CA and the KDC certificate.** In production the backend issues card certificates
+**These scripts are lab tools for the CA and the KDC certificate.** plp-admin issues the card certificates
 at runtime via BouncyCastle (Java), using the same extensions documented here.
 `ca-issue-kdc.sh` is always a lab tool — in a real domain the enterprise CA handles
 KDC certificates automatically.
@@ -27,7 +27,10 @@ Edit `pki.conf` (folders, names, domain, DC), then pass it to every script as it
 ```
 
 Without an intermediate skip step 2 and set `CA_DIR`/`CA_CRT`/`CA_KEY` in `pki.conf` to the root
-(comments there). The `.p12` file in `<CA_DIR>/issued/` is the bundle that goes to the smartphone.
+(comments there).
+
+`ca-issue-kdc.sh` writes `kdc.pem` and `kdc.key` to `<CA_DIR>/issued/`. The cards are issued by plp-admin, the phone gets
+them with a QR code.
 
 ## Two-tier setup (root + intermediate)
 
@@ -35,8 +38,8 @@ Without an intermediate skip step 2 and set `CA_DIR`/`CA_CRT`/`CA_KEY` in `pki.c
 `ca-create-intermediate.sh` uses `ROOT_DIR` (its `root-ca.crt`/`root-ca.key`), writes `INTERMEDIATE_DIR`
 and takes `INTERMEDIATE_CN` and `ROOT_CRL_URL`. `ca-issue-kdc.sh` then signs with the CA named by
 `CA_DIR`, `CA_CRT`, `CA_KEY`. The same CA files are given to plp-admin (`ca.cert`, `ca.key`, `ca.chain`), which issues the cards.
-Trust anchor on KDC and Windows is the **root** (`root-ca.crt`); keep the root key offline. For plp-admin set
-`ca.cert`, `ca.key` and `ca.chain` in `smartcard.properties` (see the README in the project root).
+Trust anchor on Windows is the **root** (`root-ca.crt`), the Samba KDC needs root and intermediate (`ca-chain.pem`); keep the root key offline. For plp-admin set
+`ca.cert`, `ca.key` and `ca.chain` in `smartcard.properties` (see [Configuration in plp-admin](../../docs/users-and-smartcards.md#configuration-in-plp-admin)).
 
 File names by role: `root-ca.crt/.key` (root), `intermediate-ca.crt/.key` (intermediate), `ca-chain.pem`
 (intermediate + root). `ca.cnf` and `db/` exist once per CA folder.
@@ -55,8 +58,11 @@ ca/
   ca.cnf            openssl CA configuration
   root-ca.crl       CRL of the root (DER) — publish at ROOT_CRL_URL
   db/               issued-cert index, serial, CRL number
-  issued/           card and KDC certificates
+  issued/           KDC certificate, created by ca-issue-kdc.sh in the folder of the CA that signs it
 ```
+
+The folder of the intermediate has `intermediate-ca.crt`, `.key` and `.crl` instead, and also `ca-chain.pem` and a copy of
+`root-ca.crt`.
 
 ## Certificate Extensions
 
@@ -76,6 +82,9 @@ There is no script for cards: plp-admin issues them, and the table is what it pu
 
 > **ECC note:** ECC (P-256) requires `keyAgreement` for the OpenSC minidriver.
 > The Windows inbox minidriver does not support ECC cards.
+
+> **RSA note:** the smart card driver built into Windows signs with 2048 bits only. 3072 bits work with the OpenSC
+> minidriver.
 
 ### KDC certificate (`ca-issue-kdc.sh`)
 
@@ -105,16 +114,16 @@ Before SmartCard logon works:
    / `SubCA` / `NTAuthCA` (needs Enterprise Admin rights; does not apply to the Samba lab) or distributed by Group Policy.
    To look at a store use `certutil -store` / `certutil -enterprise -store NTAuth`; never `-viewdelstore`, it **deletes**.
 
-   Do this **after** the PC has joined the domain. If the certificates were imported before the join, run the
-   NTAuth command again afterwards: on 2026-11-13 the entry was missing or ineffective after the join and the logon
-   failed with "untrusted certification authority" (`0xC000038A`); importing it again fixed it. The full PC setup
-   order is in `docs/domain-logon.md` of the UMDF project.
+   Do this **after** the PC has joined the domain. If the certificates were imported before, run the
+   NTAuth command again: the entry can be missing after the join, and the logon then fails with "untrusted
+   certification authority" (`0xC000038A`).
 
-   The root does not go into NTAuth. On the Samba KDC `anchors.pem` holds the **root**, and `kdc.pem` should
-   contain the KDC certificate followed by the intermediate so that Windows can build the chain.
+   The root does not go into NTAuth. On the Samba KDC `anchors.pem` holds the **root and the intermediate**
+   (`ca-chain.pem`), otherwise the logon fails with "Failed to find issuer". `kdc.pem` should contain the KDC certificate
+   followed by the intermediate so that Windows can build the chain.
 2. Publish the CRLs (`root-ca.crl` at `ROOT_CRL_URL`, `intermediate-ca.crl` at `CRL_URL`) so Windows can check revocation.
-   The web server must serve both file names (see `docs/smartcard-lab-samba.md`, "Revoking: where the CRL lives").
+   The web server must serve both file names (see [Revoking: where the CRL lives](../../docs/smartcard-lab-samba.md#revoking-where-the-crl-lives)).
 3. The domain controller must have a KDC certificate (either from the enterprise CA or
    from `ca-issue-kdc.sh` in the lab).
 
-See `docs/domain-logon.md` in the UMDF project for the full setup procedure.
+The domain controller of the lab: [SmartCard logon with a Samba lab DC](../../docs/smartcard-lab-samba.md).

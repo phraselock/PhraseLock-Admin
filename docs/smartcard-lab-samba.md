@@ -5,22 +5,26 @@ installer) and the smartphones; domain, CA and domain controller come from the c
 with a Microsoft CA). This document describes a Samba domain controller (the "DC" below) that is used in the lab to
 test the whole chain, and how CA, KDC certificate, anchors and CRL fit together there.
 
+If you have a Windows domain with a Microsoft CA, you do not need this document.
+
 > **Example values.** Host names and domains in this document are placeholders: the DC is `dc.ad.example.test`
 > (domain `ad.example.test`); replace them with your own. "PLC" in names such as
-> "PLC Test CA" or `plc-test-ca.crl` stands for PhraseLock Card.
+> `plc-crl` stands for PhraseLock Card.
 
-The plp-admin side (issuing and revoking cards, configuration) is described in the [README](../README.md).
+The plp-admin side (issuing and revoking cards, configuration) is described in
+[Users and SmartCards](users-and-smartcards.md#smartcard-certificates).
 
 ## How the pieces fit together
 
 Smartcard logon to Windows uses Kerberos with certificates (PKINIT) instead of a password.
-Everything is signed by one CA, the **"PLC Test CA"**.
+Everything is signed by one PKI: a root and an intermediate below it. The intermediate signs the cards and the KDC
+certificate. The scripts for it are in [scripts/smartcard](../scripts/smartcard/README.md).
 
 ### Who is who
 
 | Term | Meaning |
 |---|---|
-| **CA** | Signs all certificates. The CA certificate (`root-ca.crt`) is public and gets distributed; the key (`root-ca.key`) is the secret and stays where it is. |
+| **CA** | Signs all certificates. The CA certificates (`root-ca.crt`, `intermediate-ca.crt`) are public and get distributed; their keys (`.key`) are the secret. The root key is kept offline. |
 | **KDC** | Key Distribution Center = the Kerberos part of the domain controller (Samba: process `kdc`, port 88). |
 | **KDC certificate** | The DC's ID. The DC proves with it to the Windows client that it is the real KDC. |
 | **Card certificate** | The user's ID (goes to the phone / virtual smartcard as PKCS#12). Issued by plp-admin. |
@@ -31,25 +35,25 @@ Everything is signed by one CA, the **"PLC Test CA"**.
 
 | Item | Location | Created by | Used by |
 |---|---|---|---|
-| CA cert + key (plp-admin) | `certs/CA/smartcard/root-ca.crt`, `root-ca.key` (properties `ca.cert`, `ca.key`) | `scripts/smartcard/ca-create.sh` (in this repo) | plp-admin signs card certificates |
-| CA cert + key (lab DC) | DC: `/root/plc-ca/ca.crt`, `ca.key` | same scripts | signs the KDC certificate; the **same CA** (identical SHA-256 fingerprint) |
+| Intermediate cert + key, chain (plp-admin) | `certs/CA/smartcard/intermediate-ca.crt`, `intermediate-ca.key`, `ca-chain.pem` (properties `ca.cert`, `ca.key`, `ca.chain`) | `scripts/smartcard/ca-create-intermediate.sh` (in this repo) | plp-admin signs card certificates |
+| Root and intermediate (lab DC) | DC: the folders from `pki.conf` (`ROOT_DIR`, `INTERMEDIATE_DIR`) | `ca-create.sh`, `ca-create-intermediate.sh` | the intermediate signs the KDC certificate; the **same CA** as in plp-admin (identical SHA-256 fingerprint) |
 | KDC cert + key | DC: `/var/lib/samba/private/pkinit/kdc.pem`, `kdc.key` | `ca-issue-kdc.sh` (lab only) | Samba KDC (`/etc/krb5.conf`, `[kdc] pkinit_identity`) |
-| KDC trust anchor | DC: `/var/lib/samba/private/pkinit/anchors.pem` | copy of the root certificate (`root-ca.crt`) | Samba KDC (`pkinit_anchors`) |
+| KDC trust anchor | DC: `/var/lib/samba/private/pkinit/anchors.pem` | copy of `ca-chain.pem` (intermediate + root) | Samba KDC (`pkinit_anchors`); with the root alone the logon fails with "Failed to find issuer" |
 | CRL of the issuing CA | DC: `/var/www/plc-crl/intermediate-ca.crl` (DER) | first the empty one from `ca-create-intermediate.sh`; then plp-admin overwrites it (`card.crl.file`) | nginx serves it at `http://dc.ad.example.test/intermediate-ca.crl`; Windows checks the KDC certificate with it |
 | CRL of the root (empty) | DC: `/var/www/plc-crl/root-ca.crl` (DER) | `ca-create.sh`, valid 10 years | nginx serves it at `http://dc.ad.example.test/root-ca.crl`; Windows checks the intermediate with it (`ROOT_CRL_URL`) |
 | CRL for the KDC (revoked cards) | DC: `/var/www/plc-crl/intermediate-ca.crl.pem` (the PEM next to the DER file) | plp-admin (`card.crl.file`), written there directly | Samba KDC (`pkinit_revoke`), checks card certificates |
+| CRL of the root for the KDC | DC: `/var/www/plc-crl/root-ca.crl.pem` | `ca-create.sh`, copied there once | Samba KDC (`pkinit_revoke`), checks the intermediate |
 | Card certificate + key | `phraselock.db`, table `smartcard_certs` (`key_pem`, `cert_pem`) | plp-admin (`SmartCardCert`) | the phone; the PKCS#12 is built per API request with a fresh random password |
-| CA in Windows | Root + NTAuth store on the client | manually / GPO | Windows validates chain |
+| CA in Windows | root: store Root, intermediate: stores CA and NTAuth, on the client | manually / GPO | Windows validates chain |
 
 The pkinit directory contains exactly three files: `anchors.pem`, `kdc.pem`, `kdc.key`. The CRL for the KDC lives in the web folder (see "Revoking").
-(The leftovers of an earlier self-signed attempt were deleted on 2026-10-21.)
 
 ### Logon flow
 
 1. Windows sends the card certificate to the KDC.
-2. The KDC checks: signed by the CA in `anchors.pem`? Not listed in the CRL (`pkinit_revoke`)? UPN matches an AD user?
+2. The KDC checks: signed by the CA in `anchors.pem`? Not listed in the CRLs (`pkinit_revoke`)? UPN matches an AD user?
 3. The KDC answers and identifies itself with `kdc.pem`.
-4. **Windows validates `kdc.pem`:** chain up to the CA (Root/NTAuth) and revocation.
+4. **Windows validates `kdc.pem`:** chain up to the root and revocation.
    The CRL URL is taken from the certificate's `crlDistributionPoints`.
 5. If the CRL cannot be fetched, revocation status is unknown and the logon fails.
 
@@ -71,18 +75,15 @@ Samba is started by `samba-ad-dc.service` (`/usr/sbin/samba --foreground`) and r
        pkinit_identity = FILE:/var/lib/samba/private/pkinit/kdc.pem,/var/lib/samba/private/pkinit/kdc.key
        pkinit_anchors  = FILE:/var/lib/samba/private/pkinit/anchors.pem
        pkinit_revoke   = FILE:/var/www/plc-crl/intermediate-ca.crl.pem
+       pkinit_revoke   = FILE:/var/www/plc-crl/root-ca.crl.pem
    ```
    - `pkinit_identity` = the KDC's own ID (certificate + key)
    - `pkinit_anchors`  = the CAs the KDC trusts for *card* certificates
-   - `pkinit_revoke`   = CRL file; a card whose serial is listed is rejected (`Client not trusted`)
+   - `pkinit_revoke`   = CRL files, one line for the intermediate and one for the root; a card whose serial is listed is rejected (`Client not trusted`)
 3. `/var/lib/samba/private/krb5.conf` – generated by Samba at provisioning (realm only); do not edit.
 4. The domain data itself (users, UPNs, passwords) is in `/var/lib/samba/private/sam.ldb`.
 
 Changes to `/etc/krb5.conf` or the pkinit files take effect after `systemctl restart samba-ad-dc`.
-
-`/etc/krb5.conf` history: the PKINIT section was written on 2026-10-17 08:03 for a first self-signed
-attempt; at 17:06 the files behind the same paths were replaced by the CA-signed ones. `pkinit_revoke`
-was added on 2026-10-21 (backup of the previous file: `/root/krb5.conf.bak-pkinit-revoke`).
 
 **Where is the revocation behaviour defined?** Two checks, two places:
 - **Card certificate** is checked by the Samba KDC through `pkinit_revoke` in `/etc/krb5.conf`. The KDC
@@ -115,13 +116,17 @@ KDC reads the PEM from the same place. Nothing is copied.
    location = /root-ca.crl         { default_type application/pkix-crl; }
    location = /intermediate-ca.crl { default_type application/pkix-crl; }
    ```
-   then `nginx -t && systemctl reload nginx`. `root-ca.crl` (from `ca-create.sh`) is copied into the folder once.
-4. `/etc/krb5.conf`, section `[kdc]`: `pkinit_revoke = FILE:/var/www/plc-crl/intermediate-ca.crl.pem`
-   (root reads it, no further permissions needed), then `systemctl restart samba-ad-dc`.
+   then `nginx -t && systemctl reload nginx`. `root-ca.crl` and `root-ca.crl.pem` (from `ca-create.sh`) are copied into the folder once.
+4. `/etc/krb5.conf`, section `[kdc]`, both lines:
+   ```
+   pkinit_revoke   = FILE:/var/www/plc-crl/intermediate-ca.crl.pem
+   pkinit_revoke   = FILE:/var/www/plc-crl/root-ca.crl.pem
+   ```
+   (root reads them, no further permissions needed), then `systemctl restart samba-ad-dc`.
 
 The KDC re-reads the file on every logon, no restart after a revocation.
 
-If plp-admin runs on another machine, copy the PEM by hand to the file `pkinit_revoke` points at:
+If plp-admin runs on another machine, copy the PEM of the intermediate by hand to the file `pkinit_revoke` points at:
 
 ```sh
 scp certs/CA/smartcard/crl/intermediate-ca.crl.pem dc.ad.example.test:/var/www/plc-crl/intermediate-ca.crl.pem
