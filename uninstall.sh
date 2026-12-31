@@ -89,10 +89,11 @@ Removed:
   - systemd service (${SERVICE_NAME})
   - nginx includes (${NGINX_CONF},
     ${NGINX_WEBAUTHN}), if present
+  - restart of Mosquitto by plp-admin, if present
   - ${INSTALL_DIR}
 
 Kept: the 'phraselock' system user and the log
 /var/log/plp-admin.log. The old services plp-backend and
 plp-custom are not touched (they stay disabled).
 Remove the user manually if no longer needed:
-  userdel phraselock" 20 65
+  userdel phraselock" 21 65

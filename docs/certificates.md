@@ -74,7 +74,7 @@ The scripts of the areas 2 to 4 belong to [PhraseLock-Bridge](https://github.com
 | 2 | **intermediate key** | `PKI/clients-api/CA/ca.intermediate.<domain>.key` | `make_client.sh` |
 | 2, 3 | **root keys**, password-protected | `PKI/*/CA/root.*.key` after the installation; copy them away, then delete them | `make_intermediate.sh` |
 | 2, 3 | root certificates | `PKI/*/CA/root.*.pem` | `make_intermediate.sh` |
-| 2 | `.p12` for PC, Mac, browser | `PKI/clients-api/<domain>/<domain>.p12` | copied by hand to the PC |
+| 2 | `.p12` for PC, Mac, browser | `PKI/clients-api/<domain>/<domain>.p12` | plp-admin (`api.p12.file`) for the download on the pages **Setup** and **Client Certificates** |
 | 3 | intermediate and root in one file | `PKI/clients-mqtt/CA/ca.intermediate.mqtt_8883.pem` | Mosquitto, link in `/etc/mosquitto/client-ca.8883.d`; plp-admin |
 | 3 | **intermediate key** | `PKI/clients-mqtt/CA/ca.intermediate.mqtt_8883.key` | plp-admin, link in `ADMIN/certs/CA/service` (`ca.directory`) |
 | 3 | certificate and key of plp-admin | `PKI/clients-mqtt/mqtt_8883/` | plp-admin, links in `ADMIN/certs` (`tls.client.cert`, `tls.client.key`) |
@@ -269,7 +269,8 @@ new certificate, but the list stays as it was until the key is entered. The list
 - their private keys, see [above](#private-keys-of-the-cas),
 - the certificate plp-admin uses for the broker, at the CA that issued it.
 
-**Client Certificates** (`/admin/certificate`): a form for a new `.p12`.
+**Client Certificates** (`/admin/certificate`): a form for a new `.p12`, and the download of the one created during the installation. The
+page **Setup** (`/admin/setup`) offers the same download.
 
 **Devices** (`/admin/device`):
 
@@ -390,7 +391,7 @@ OID of PhraseLock. **The devices find their certificate by this OID**, a wrong o
 | anything else | `1.3.6.1.4.1.59269.100.13` | `com.phraselock.cc.d` |
 | anything else, request `clientcertios` | `1.3.6.1.4.1.59269.100.1.<oidExt>` | `com.phraselock.cc.d` |
 
-The broker does not look at subject and OID, only at the CA.
+The broker does not look at subject and OID, only at the CA. plp-admin takes the company (`O`) for Mac and iOS from the CA.
 
 ```bash
 # Windows, Linux, Android: device.pub is the public key from pubpemb64
@@ -415,7 +416,7 @@ PASSWORD=$(openssl rand -hex 16)
 openssl ecparam -name prime256v1 -genkey -noout -out phone.key
 openssl pkey -in phone.key -pubout -out phone.pub
 openssl x509 -new -force_pubkey phone.pub -set_serial "0x$(openssl rand -hex 32)" \
-  -subj "/C=AT/ST=SZG/L=Salzburg/OU=R&D/O=iPoxo IT GmbH/CN=$CN/emailAddress=info@phraselock.at" \
+  -subj "/O=Example Ltd/CN=$CN" \
   -days 7300 -sha256 -CA $CA.pem -CAkey $CA.key -extfile device.cnf -out phone.pem
 openssl x509 -in $CA.pem -out ca-only.pem   # only the first certificate of the file, without the root
 openssl pkcs12 -export -legacy -inkey phone.key -in phone.pem -certfile ca-only.pem -name client -passout "pass:$PASSWORD" -out phone.p12

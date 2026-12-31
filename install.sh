@@ -185,12 +185,6 @@ E_KP_FILE="${INSTALL_DIR}/keepass-phraselock.kdbx"
 E_KP_PASS=""
 E_KP_UUID="$(cat /proc/sys/kernel/random/uuid 2>/dev/null || echo "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx")"
 
-# Earlier versions had nginx check the client certificate for /admin/. Where this is still
-# in use, plp-admin checks it from now on.
-if grep -qE '^[[:space:]]*if[[:space:]]*\(\$ssl_client_verify' /etc/nginx/phraselock.d/plp-admin.conf 2>/dev/null; then
-  E_CLIENT_CERT="true"
-fi
-
 if [[ -f "$APP_PROPS" ]]; then
   E_PORT=$(_get server.port "$APP_PROPS" "$E_PORT")
   E_IPS=$(_get server.allowedIps "$APP_PROPS" "$E_IPS")
@@ -198,8 +192,7 @@ if [[ -f "$APP_PROPS" ]]; then
   E_MAX_THREADS=$(_get jetty.maxThreads "$APP_PROPS" "$E_MAX_THREADS")
   E_ADMIN_TOKEN=$(_get admin.token "$APP_PROPS" "")
   E_LOGIN_TOKEN=$(_get admin.login.token "$APP_PROPS" "true")
-  OLD_CLIENT_CERT=$(_get admin.client.certificate "$APP_PROPS" "")
-  E_CLIENT_CERT="${OLD_CLIENT_CERT:-$E_CLIENT_CERT}"
+  E_CLIENT_CERT=$(_get admin.client.certificate "$APP_PROPS" "$E_CLIENT_CERT")
   E_P12_FILE=$(_get api.p12.file "$APP_PROPS" "")
   E_DB_FILE=$(_get db.file "$APP_PROPS" "")
   E_WEBAUTHN=$(_get webauthn.enabled "$APP_PROPS" "true")
@@ -512,7 +505,8 @@ admin.token=${ADMIN_TOKEN}
 admin.login.token=${E_LOGIN_TOKEN}
 
 # true: the admin UI is open only for browsers with a client certificate (.p12 of the API). nginx checks it, plp-admin
-# refuses the others. Import the certificate first. Way back: false here and restart.
+# refuses the others. Import the certificate first. Way back: false here and restart. To have nginx refuse them before
+# they reach plp-admin: /etc/nginx/phraselock.d/plp-admin.conf
 admin.client.certificate=${E_CLIENT_CERT}
 
 # Client certificate for the API (.p12) that was created during the installation, for the download on the page Setup.
@@ -694,9 +688,18 @@ if [[ -f "$INSTALL_DIR/phraselock.db" ]]; then chmod 600 "$INSTALL_DIR/phraseloc
 # nginx include block
 # ---------------------------------------------------------------------------
 if [[ -d /etc/nginx/phraselock.d ]]; then
-  cat > /etc/nginx/phraselock.d/plp-admin.conf << EOF
-# The client certificate is not required here: admin.client.certificate in application.properties
+  # The check of the client certificate is commented out, so that the setup works in every browser.
+  # Where it is active in an existing file, it stays active.
+  ADMIN_CONF="/etc/nginx/phraselock.d/plp-admin.conf"
+  CERT_CHECK="#if"
+  if grep -qE '^[[:space:]]*if[[:space:]]*\(\$ssl_client_verify' "$ADMIN_CONF" 2>/dev/null; then
+    CERT_CHECK="if"
+  fi
+  cat > "$ADMIN_CONF" << EOF
 location /admin/ {
+    # Active: nginx refuses browsers without a client certificate (.p12), they do not reach plp-admin.
+    # Import the certificate first, then remove the # and run: nginx -t && systemctl reload nginx
+    ${CERT_CHECK} (\$ssl_client_verify != SUCCESS) { return 403; }
     proxy_pass          http://localhost:${PORT}/admin/;
     proxy_set_header    Host              \$host;
     proxy_set_header    X-Real-IP         \$remote_addr;

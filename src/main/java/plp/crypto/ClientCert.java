@@ -1,6 +1,7 @@
 package plp.crypto;
 
 import org.bouncycastle.asn1.ASN1ObjectIdentifier;
+import org.bouncycastle.asn1.x500.RDN;
 import org.bouncycastle.asn1.x500.X500Name;
 import org.bouncycastle.asn1.x500.X500NameBuilder;
 import org.bouncycastle.asn1.x500.style.BCStyle;
@@ -179,7 +180,7 @@ public class ClientCert implements IClientCertIssuer
     KeyPair keyPair = generateKeyPair();
 
     String serialHex = randomSerialHex();
-    X509Certificate cert = signCertificate(ca, buildSubject(cn), keyPair.getPublic(), serialHex, ECC_CERT_VALIDITY, ekuOids);
+    X509Certificate cert = signCertificate(ca, buildSubject(ca, cn), keyPair.getPublic(), serialHex, ECC_CERT_VALIDITY, ekuOids);
 
     KeyStore pkcs12 = KeyStore.getInstance("PKCS12", "BC");
     pkcs12.load(null, null);
@@ -198,7 +199,7 @@ public class ClientCert implements IClientCertIssuer
   public static byte[] issueApiPkcs12(CaKeyStore ca, List<X509Certificate> chain, String cn, String password) throws Exception
   {
     KeyPair keyPair = generateKeyPair();
-    X509Certificate cert = signCertificate(ca, buildSubject(cn), keyPair.getPublic(), randomSerialHex(), PUBKEY_CERT_VALIDITY, List.of(EKU_OID_API));
+    X509Certificate cert = signCertificate(ca, buildSubject(ca, cn), keyPair.getPublic(), randomSerialHex(), PUBKEY_CERT_VALIDITY, List.of(EKU_OID_API));
 
     List<X509Certificate> all = new ArrayList<>(chain);
     all.add(0, cert);
@@ -226,20 +227,15 @@ public class ClientCert implements IClientCertIssuer
     return end.before(caEnd) ? end : caEnd;
   }
 
-  /**
-   * Port of: /C=AT/ST=SZG/L=Salzburg/OU=R&D/O=iPoxo IT GmbH/CN=${cn}/emailAddress=info@phraselock.at
-   * (client_param in make_ecc_client(_md).sh)
-   */
-  private static X500Name buildSubject(String cn)
+  /** Company and name. The company is the one of the CA, the installer of PhraseLock-Bridge asks for it; without one only the name. */
+  private static X500Name buildSubject(CaKeyStore ca, String cn) throws GeneralSecurityException
   {
     X500NameBuilder builder = new X500NameBuilder(BCStyle.INSTANCE);
-    builder.addRDN(BCStyle.C, "AT");
-    builder.addRDN(BCStyle.ST, "SZG");
-    builder.addRDN(BCStyle.L, "Salzburg");
-    builder.addRDN(BCStyle.OU, "R&D");
-    builder.addRDN(BCStyle.O, "iPoxo IT GmbH");
+    for (RDN company : new JcaX509CertificateHolder(ca.certificate()).getSubject().getRDNs(BCStyle.O))
+    {
+      builder.addRDN(BCStyle.O, company.getFirst().getValue());
+    }
     builder.addRDN(BCStyle.CN, cn);
-    builder.addRDN(BCStyle.E, "info@phraselock.at");
     return builder.build();
   }
 

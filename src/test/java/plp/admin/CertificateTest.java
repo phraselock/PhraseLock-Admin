@@ -150,6 +150,33 @@ class CertificateTest
   }
 
   /** A phone without a key of its own gets another certificate each time and keeps its entry. */
+  /** From the CA, for Mac, iOS and the .p12 of the page. */
+  @Test
+  void companyIsTheOneOfTheCa() throws Exception
+  {
+    String company = "O=Müller & Söhne GmbH";
+    String mqtt = "mqtt_8883," + company;
+    TestCa.write(plp.file("service/ca.mqtt_8883.pem"), TestCa.certificate(mqtt, caKeys.getPublic(), mqtt, caKeys, CA_VALIDITY));
+    assertEquals("CN=com.phraselock.cc.c," + company, certificate(request("clientcertios", "ios", "dev-1", "qrc")).getSubjectX500Principal().getName());
+    assertEquals("CN=com.phraselock.cc.c," + company, certificate(request("clientcert", "apple", "mac-1", "qrc")).getSubjectX500Principal().getName());
+
+    KeyPair api  = TestCa.ecKeys();
+    String  name = "server.example.com CA," + company;
+    TestCa.write(plp.file("service/" + API_FILE), TestCa.certificate(name, api.getPublic(), name, api, CA_VALIDITY));
+    TestCa.write(plp.file("service/ca.server.example.com.key"), api.getPrivate());
+    KeyStore p12 = KeyStore.getInstance("PKCS12");
+    p12.load(new ByteArrayInputStream(p12("pc", "geheim").bytes()), "geheim".toCharArray());
+    X509Certificate cert = (X509Certificate) p12.getCertificate(p12.aliases().nextElement());
+    assertEquals("CN=pc," + company, cert.getSubjectX500Principal().getName());
+  }
+
+  /** A CA without a company. */
+  @Test
+  void companyMayBeMissing() throws Exception
+  {
+    assertEquals("CN=com.phraselock.cc.c", certificate(request("clientcertios", "ios", "dev-1", "qrc")).getSubjectX500Principal().getName());
+  }
+
   @Test
   void nameOfADeviceStays() throws Exception
   {

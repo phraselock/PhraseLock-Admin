@@ -71,7 +71,7 @@ Run it again to update: existing settings are offered as defaults, the admin tok
 |---|---|
 | JAR, config, databases, certs | `/opt/phraselock/admin` (owner `phraselock`; the service writes the SQLite database and the CRL there) |
 | Service | `plp-admin` (user `phraselock`), log `/var/log/plp-admin.log` |
-| nginx | `/etc/nginx/phraselock.d/plp-admin.conf` (`/admin/` to the plp-admin port; whether a client certificate is required is decided by plp-admin, see [Login](#login-to-the-admin-ui)) |
+| nginx | `/etc/nginx/phraselock.d/plp-admin.conf` (`/admin/` to the plp-admin port; the check of the client certificate is in it, commented out, see [Login](#login-to-the-admin-ui)) |
 | nginx, FIDO2 login | `/etc/nginx/phraselock.d/plp-webauthn.conf` (`/webauthn/`, public) |
 | MQTT CA for issuing client certificates, certificate of the API CA | symlinks in `certs/CA/service` to `/opt/phraselock/pki-scripts` (PhraseLock-Bridge) |
 | Restart of Mosquitto from the page **Devices** | plp-admin creates `/opt/phraselock/admin/restart-mosquitto.request` (`mosquitto.restart.file` in `mqtt.properties`), `plp-mosquitto-restart.path` sees it and runs `/opt/phraselock/restart-mosquitto.sh` as root. Only if Mosquitto runs on the same server. |
@@ -121,6 +121,10 @@ sudo scripts/link-latest-jar.sh                         # /opt/phraselock/admin,
 
 To go back, delete or rename the newer JAR and run it again, or set the link yourself
 (`ln -sfn plp-admin-<version>.jar plp-admin.jar`).
+
+A new JAR changes neither the settings nor the service. What the installer sets up is missing until it runs again: the download of the
+`.p12` (`api.p12.file`), the button **Restart plp-admin** (`PLP_ADMIN_RESTART`) and the button **Restart Mosquitto** (`mosquitto.restart.file`),
+see the table under [Installation](#installation-debian--raspberry-pi-os).
 
 ## Database
 
@@ -248,9 +252,14 @@ location /webauthn/ {
 `/admin/login` accepts the FIDO key of an administrator or the admin token (`admin.token`). A session lasts 8 hours,
 **Sign out** ends it earlier. The login page can be reached from the internet: after the setup, use FIDO keys and switch the token off.
 
-**Client certificate as an additional condition:** `admin.client.certificate=true` in `application.properties`, then restart. Browsers without
-the `.p12` certificate then get only an error. It is off after a new installation, so that the setup works in every browser. The page
-**Application** refuses to save `true` in a browser without a certificate. nginx checks the certificate and passes the result on in
+**Client certificate as an additional condition:** both ways are off after a new installation, so that the setup works in every browser.
+Import the `.p12` certificate first, browsers without it then get only an error.
+
+- **nginx (recommended):** in `/etc/nginx/phraselock.d/plp-admin.conf` remove the `#` before `if ($ssl_client_verify != SUCCESS) { return 403; }`, then
+  `nginx -t && systemctl reload nginx`. Browsers without the certificate do not reach plp-admin at all. The installer keeps the line as it is, active or not.
+- **plp-admin:** `admin.client.certificate=true` in `application.properties`, then restart. This works without the console, but plp-admin itself refuses.
+
+For the setting in plp-admin: the page **Application** refuses to save `true` in a browser without a certificate. nginx checks the certificate and passes the result on in
 `X-Client-Verify`; a web server of your own must always set this header and `X-Forwarded-For` itself. Without a web server in between
 (`localhost`, SSH tunnel) no certificate is asked for. Way back without one: set `false` on the server and restart.
 
