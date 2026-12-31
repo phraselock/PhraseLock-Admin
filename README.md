@@ -7,11 +7,43 @@ The service, the JAR and the files on the server are called `plp-admin`.
 - `/admin/*` – admin UI (users, SmartCard, KeePass, FIDO, config)
 - `/webauthn/*` – FIDO2 login with passkeys (public)
 
+## Quick start
+
+Debian or Raspberry Pi OS, as root or with sudo.
+
+**Install** (on a PhraseLock-Bridge server this is done already, its installer includes plp-admin):
+
+```bash
+curl -sSL https://raw.githubusercontent.com/phraselock/PhraseLock-Admin/main/install.sh | bash
+```
+
+**Update:** run the same command again. Your settings are offered as defaults, the admin token and all data are kept.
+
+**Uninstall:**
+
+```bash
+bash /opt/phraselock/uninstall-plp-admin.sh
+```
+
+It asks once, then removes the service, its nginx files and `/opt/phraselock/admin` with **all data**: users, passkeys, issued SmartCard
+certificates, configuration. A database outside of this folder, the log `/var/log/plp-admin.log`, Java and the system user `phraselock` stay.
+To remove a whole PhraseLock-Bridge server, see its [README](https://github.com/phraselock/PhraseLock-Bridge#quick-start).
+
+If the file is not there (installed with 1.1.3 or earlier), download it first:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/phraselock/PhraseLock-Admin/main/uninstall.sh -o uninstall-plp-admin.sh
+```
+
+```bash
+bash uninstall-plp-admin.sh
+```
+
 ---
 
 ## Before you install: the questions and how to answer them
 
-The installer (see [Installation](#installation-debian--raspberry-pi-os) below) asks a handful of questions in a
+The installer (see [Quick start](#quick-start)) asks a handful of questions in a
 text dialog. **Most of them you answer with Enter**: the default is right for a normal PhraseLock-Bridge server.
 You can run the installer again at any time, your previous answers are offered as defaults and nothing is deleted.
 
@@ -24,7 +56,7 @@ You can run the installer again at any time, your previous answers are offered a
 |---|---|---|
 | Stop and disable plp-custom / plp-backend? | Only if the old services are still running. They must not run together with plp-admin. | **Yes.** Nothing is deleted. |
 | HTTP port | Where plp-admin listens, behind nginx. | **Enter** (7070). |
-| Allowed IPs | Who may call the service directly. | **Enter** (127.0.0.1, because nginx runs on the same host). Add the proxy's IP only if nginx runs elsewhere; plp-admin then listens on all addresses, see [Port](#port). |
+| Allowed IPs | Who may call the service directly. | **Enter** (127.0.0.1, because nginx runs on the same host). Add the proxy's IP only if nginx runs elsewhere. |
 | Jetty max threads | Size of the thread pool. | **Enter** (10). |
 | Enable KeePass integration? | Serves credentials from a KeePass file. | **Yes** if you use KeePass, otherwise No. |
 | Enable the FIDO2 login? | Register and sign in with a passkey under `/webauthn/`. | **Yes** if you use it, otherwise No. |
@@ -58,20 +90,16 @@ the `location` from its [phraselock.conf](https://github.com/phraselock/PhraseLo
 
 ## Installation (Debian / Raspberry Pi OS)
 
-```sh
-curl -sSL https://raw.githubusercontent.com/phraselock/PhraseLock-Admin/main/install.sh | bash
-```
-
-Needs root (or sudo). The installer downloads the JAR of the latest GitHub release, asks for the settings with
+The commands are under [Quick start](#quick-start). The installer downloads the JAR of the latest GitHub release, asks for the settings with
 `whiptail` (port, allowed IPs, KeePass, FIDO2 login, MQTT) and installs a systemd service.
 Run it again to update: existing settings are offered as defaults, the admin token and the ECC key pair are kept.
-`uninstall.sh` (download it by hand, there is deliberately no one-liner) removes service and files.
 
 | What | Where |
 |---|---|
 | JAR, config, databases, certs | `/opt/phraselock/admin` (owner `phraselock`; the service writes the SQLite database and the CRL there) |
 | Service | `plp-admin` (user `phraselock`), log `/var/log/plp-admin.log` (root and group `adm` only) |
 | nginx | `/etc/nginx/phraselock.d/plp-admin.conf` (`/admin/` to the plp-admin port; the check of the client certificate is in it, commented out, see [Login](#login-to-the-admin-ui); requests with `?token=` are not logged) |
+| Uninstaller | `/opt/phraselock/uninstall-plp-admin.sh`, see [Quick start](#quick-start) |
 | Demo KeePass file | `/opt/phraselock/admin/keepass-phraselock.kdbx` (service only). plp-admin keeps the permissions of a KeePass file that belongs to the service; those of your own file you set yourself. |
 | nginx, FIDO2 login | `/etc/nginx/phraselock.d/plp-webauthn.conf` (`/webauthn/`, public) |
 | MQTT CA for issuing client certificates, certificate of the API CA | symlinks in `certs/CA/service` to `/opt/phraselock/pki-scripts` (PhraseLock-Bridge) |
@@ -247,13 +275,6 @@ location /webauthn/ {
 
 - `webauthn.enabled=false` switches the endpoints and pages off, `webauthn.signcount.check` controls the check of the
   sign counter.
-
-## Port
-
-`server.host=127.0.0.1` in `application.properties`: only the server itself reaches the port of plp-admin (nginx, SSH tunnel), also
-without a firewall. The installer sets it for a new installation, unless other **Allowed IPs** are entered. An existing installation
-stays as it is: without the line plp-admin listens on all addresses and refuses callers that are not in `server.allowedIps`.
-Add the line and restart plp-admin to close the port. Leave it out if the web server runs on another computer.
 
 ## Login to the admin UI
 

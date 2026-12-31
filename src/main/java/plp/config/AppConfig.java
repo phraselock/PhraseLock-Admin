@@ -79,13 +79,6 @@ public class AppConfig
     return Integer.parseInt(PROPS.getProperty(ConfigKeys.SERVER_PORT, ConfigKeys.DEFAULT_SERVER_PORT));
   }
 
-  /** Address of this computer plp-admin listens on, null: all of them. */
-  public static String host()
-  {
-    String host = PROPS.getProperty(ConfigKeys.SERVER_HOST, "").trim();
-    return host.isEmpty() ? null : host;
-  }
-
   /** IP addresses allowed to call this service. Comma-separated. */
   public static Set<String> allowedIps()
   {

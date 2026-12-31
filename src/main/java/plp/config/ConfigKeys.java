@@ -13,7 +13,6 @@ public final class ConfigKeys
   // ── application.properties ────────────────────────────────────────────────────
 
   public static final String SERVER_PORT              = "server.port";
-  public static final String SERVER_HOST              = "server.host";
   public static final String SERVER_ALLOWED_IPS       = "server.allowedIps";
   public static final String ADMIN_TOKEN              = "admin.token";
   public static final String ADMIN_LOGIN_TOKEN        = "admin.login.token";

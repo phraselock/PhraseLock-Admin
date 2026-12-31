@@ -2,8 +2,11 @@
 # plp-admin uninstaller
 #
 # Usage:
-#   curl -sSL https://raw.githubusercontent.com/phraselock/PhraseLock-Admin/main/uninstall.sh -o uninstall.sh
-#   bash uninstall.sh
+#   bash /opt/phraselock/uninstall-plp-admin.sh
+#
+# The installer puts it there. By hand:
+#   curl -fsSL https://raw.githubusercontent.com/phraselock/PhraseLock-Admin/main/uninstall.sh -o uninstall-plp-admin.sh
+#   bash uninstall-plp-admin.sh
 #
 set -euo pipefail
 
@@ -44,7 +47,7 @@ fi
 # ---------------------------------------------------------------------------
 # Confirmation
 # ---------------------------------------------------------------------------
-if ! "$DIALOG" --title "plp-admin Uninstall" --yesno \
+if ! "$DIALOG" --title "plp-admin Uninstall" --defaultno --yesno \
     "This will stop and remove the plp-admin service and all its files in:\n\n  ${INSTALL_DIR}\n\nThis includes application.properties, mqtt.properties,\nkeepass.properties, all databases with users, FIDO keys\nand issued SmartCard certificates, and the CRL.${DB_NOTE}\n\nContinue?" \
     20 65; then
   echo "Aborted." >&2
@@ -78,6 +81,7 @@ if grep -q "^crlfile[[:space:]]*${INSTALL_DIR}/" "$MOSQ_CONF" 2>/dev/null; then
 fi
 
 rm -rf "$INSTALL_DIR"
+rm -f /opt/phraselock/uninstall-plp-admin.sh
 
 # ---------------------------------------------------------------------------
 # Done
